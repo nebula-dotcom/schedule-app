@@ -495,17 +495,43 @@ class ShareWhatsapp(unittest.TestCase):
         self.assertEqual(hasil, "chooser")
         self.assertTrue(akt.dibuka[0].chooser)
 
-    def test_total_dikirim_sebagai_teks_saja_dan_disalin(self):
+    def _jalankan_total(self, tersedia, teks="Nama: *Budi*\nTotal: Rp 150.000"):
         FakeNiat.dibuat.clear()
-        aktivitas = FakeActivity({"com.whatsapp"})
-        jnius = types.SimpleNamespace(autoclass=lambda nama: {"android.content.Intent": FakeIntent}[nama], cast=lambda t, o: o)
+        aktivitas = FakeActivity(tersedia)
+
+        class FakeNiatLink(FakeIntent):
+            ACTION_VIEW = "VIEW"
+
+            def setData(self, uri): self.data = uri
+
+        class FakeUri:
+            @staticmethod
+            def parse(s): return s
+
+        kelas = {"android.content.Intent": FakeNiatLink, "android.net.Uri": FakeUri, "java.lang.String": lambda x: x}
+        jnius = types.SimpleNamespace(autoclass=lambda nama: kelas[nama], cast=lambda t, o: o)
         with mock.patch.dict(sys.modules, {"jnius": jnius}), \
                 mock.patch.object(droid, "_activity", return_value=aktivitas), \
                 mock.patch.object(droid, "_salin_teks") as salin:
-            self.assertEqual(droid._share_teks("total"), "com.whatsapp")
-        salin.assert_called_once_with("total")
-        niat = aktivitas.dibuka[0]
-        self.assertEqual((niat.tipe, niat.extra), ("text/plain", {"TEXT": "total"}))
+            hasil = droid._share_teks(teks)
+        salin.assert_called_once_with(teks)
+        return hasil, aktivitas
+
+    def test_total_dibuka_lewat_tautan_whatsapp_dengan_teks_di_tautan_dan_disalin(self):
+        teks = "Nama: *Budi*\nTotal: Rp 150.000"
+        hasil, akt = self._jalankan_total({"com.whatsapp"}, teks)
+        self.assertEqual(hasil, "com.whatsapp")
+        niat = akt.dibuka[0]
+        self.assertEqual((niat.paket, niat.data),
+                         ("com.whatsapp", "whatsapp://send?text=Nama%3A%20%2ABudi%2A%0ATotal%3A%20Rp%20150.000"))
+        self.assertEqual(niat.extra, {})                 # teks tidak lewat extra Intent: WhatsApp tidak bisa menerimanya kosong
+
+    def test_total_pindah_ke_whatsapp_business_lalu_menu_bagikan(self):
+        self.assertEqual(self._jalankan_total({"com.whatsapp.w4b"})[0], "com.whatsapp.w4b")
+        hasil, akt = self._jalankan_total(set())
+        self.assertEqual(hasil, "chooser")
+        niat = akt.dibuka[0]
+        self.assertEqual((niat.tipe, niat.extra), ("text/plain", {"TEXT": "Nama: *Budi*\nTotal: Rp 150.000"}))
 
     def test_android_lama_ditolak(self):
         kelas = {"android.os.Build$VERSION": types.SimpleNamespace(SDK_INT=28)}

@@ -205,18 +205,40 @@ def share_whatsapp_teks(text: str) -> str:
     return run_on_main(_share_teks, text)
 
 
+# Teks ikut di tautan whatsapp://send (bukan di extra Intent), jadi WhatsApp selalu menerima isinya dan langsung
+# menampilkan daftar kontak; teks juga sudah ada di papan klip sebagai cadangan (tinggal tempel)
 def _share_teks(text: str) -> str:
-    from jnius import autoclass
+    from urllib.parse import quote
+    from jnius import autoclass, cast
     Intent = autoclass("android.content.Intent")
+    Uri = autoclass("android.net.Uri")
+    activity = _activity()
     _salin_teks(text)
+
+    def tautan():
+        niat = Intent(Intent.ACTION_VIEW)
+        niat.setData(Uri.parse("whatsapp://send?text=" + quote(text, safe="")))
+        return niat
+
+    for paket in WHATSAPP_PAKET:
+        niat = tautan()
+        niat.setPackage(paket)
+        try:
+            activity.startActivity(niat)
+            return paket
+        except Exception:
+            continue
+
+    # WhatsApp tidak ditemukan: menu bagikan biasa; teks dikirim sebagai CharSequence Java yang jelas
+    String = autoclass("java.lang.String")
 
     def buat():
         niat = Intent(Intent.ACTION_SEND)
         niat.setType("text/plain")
-        niat.putExtra(Intent.EXTRA_TEXT, text)
+        niat.putExtra(Intent.EXTRA_TEXT, cast("java.lang.CharSequence", String(text)))
         return niat
 
-    return _buka_whatsapp(Intent, buat, _activity())
+    return _buka_whatsapp(Intent, buat, activity)
 
 
 # Simpan foto ke MediaStore agar WhatsApp bisa membacanya (tanpa izin tambahan); salinan lama dengan nama sama diganti
