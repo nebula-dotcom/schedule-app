@@ -193,6 +193,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"items": reimburse.daftar(), "riwayat": reimburse.riwayat()})
             if method == "POST":
                 return self._json(reimburse.tambah(self._read_json(MAX_BODY_FOTO)), 201)
+        elif item_id == "total" and aksi is None and method == "POST":
+            return self._kirim_total()
         elif aksi is None and method == "PUT":
             return self._json(reimburse.ubah(item_id, self._read_json(MAX_BODY_FOTO)))
         elif aksi == "foto" and method == "GET":
@@ -214,20 +216,26 @@ class Handler(BaseHTTPRequestHandler):
         item = reimburse.cari(item_id)
         body = self._read_json()
         body = body if isinstance(body, dict) else {}
-        lain = body.get("total")
-        if lain is not None and (not isinstance(lain, list) or len(lain) > 200 or not all(isinstance(i, str) for i in lain)):
-            raise HttpError(400, "Permintaan tidak valid.")
-        if body.get("ringkas") is not True:
-            teks = reimburse.pesan(item)
-        elif lain is None:
-            teks = reimburse.pesan(item, ringkas=True)
-        else:                                       # reimburse terakhir satu nama: ikut total yang sudah terkirim
-            teks = reimburse.pesan_dengan_total(item, [reimburse.cari(i) for i in dict.fromkeys(lain) if i != item_id])
+        teks = reimburse.pesan(item, ringkas=body.get("ringkas") is True)
         if not droid.ON_ANDROID:
             return self._json({"ok": True, "shared": False, "text": teks})
         data = reimburse.foto(item_id)
+        self._buka_whatsapp(lambda: droid.share_whatsapp(f"reimburse_{item_id}.jpg", data, "image/jpeg", teks))
+
+    # Rute POST /api/reimburse/total: salin teks total satu nama ke papan klip lalu buka WhatsApp (tanpa foto)
+    def _kirim_total(self):
+        body = self._read_json()
+        ids = body.get("ids") if isinstance(body, dict) else None
+        if not isinstance(ids, list) or not 0 < len(ids) <= 200 or not all(isinstance(i, str) for i in ids):
+            raise HttpError(400, "Permintaan tidak valid.")
+        teks = reimburse.pesan_ringkasan([reimburse.cari(i) for i in dict.fromkeys(ids)])
+        if not droid.ON_ANDROID:
+            return self._json({"ok": True, "shared": False, "text": teks})
+        self._buka_whatsapp(lambda: droid.share_whatsapp_teks(teks))
+
+    def _buka_whatsapp(self, kirim):
         try:
-            app = droid.share_whatsapp(f"reimburse_{item_id}.jpg", data, "image/jpeg", teks)
+            app = kirim()
         except Exception as err:
             raise HttpError(500, f"WhatsApp tidak bisa dibuka: {err}")
         self._json({"ok": True, "shared": True, "app": app})

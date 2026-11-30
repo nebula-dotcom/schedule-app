@@ -682,7 +682,7 @@ reimburse(){return rbView()}};
 /* Halaman Reimburse: foto nota, daftar Belum Dikirim / Terkirim, dan antrian kirim ke WhatsApp */
 const BANK=[
 ['Bank Nasional','BCA,BRI,BNI,MANDIRI,CIMB Niaga'],
-['E-Wallet','Gopay,OVO,Dana,DOKU,LinkAja'],
+['E-Wallet','Gopay,OVO,DANA,DOKU,LinkAja'],
 ['Bank Digital','Jago,SeaBank,Allo Bank,blu by BCA Digital']
 ].map(([g,l])=>[g,l.split(',')]);
 const BANKS=BANK.flatMap(g=>g[1]);
@@ -770,34 +770,39 @@ function rbSetBank(i){RB.f.bank=i>=0?BANKS[i]:'';rbFormDraw()}
 function rbWeb(u){const a=document.createElement('a');a.href=u;a.target='_blank';a.rel='noopener';document.body.appendChild(a);a.click();a.remove()}
 const rbNorm=t=>String(t||'').trim().replace(/\s+/g,' ').toLowerCase();
 const rbKey=x=>rbNorm(x.nama)?[rbNorm(x.nama),String(x.rekening||'').replace(/\D/g,''),rbNorm(x.bank)].join('\t'):'';
-/* SEND semua: dikelompokkan per nama (+ rekening). Kelompok berisi 2+ reimburse dikirim dengan teks ringkas;
-   yang terakhir membawa total semua yang terkirim bersamanya, otomatis tersalin ke papan klip untuk ditempel di WhatsApp */
+/* SEND semua: dikelompokkan per nama (+ rekening). Kelompok berisi 2+ reimburse: tiap foto membawa teks ringkas,
+   lalu setelah foto terakhir ada langkah total (teks total disalin ke papan klip) sebelum lanjut ke nota berikutnya */
 function rbSendAll(){const L=(RB.items||[]).filter(x=>!x.terkirim);if(!L.length)return;
 const G=new Map(),lain=[];for(const x of L){const k=rbKey(x);if(!k){lain.push(x);continue}if(!G.has(k))G.set(k,[]);G.get(k).push(x)}
 /* reimburse tanpa rekening dan bank ikut kelompok nama yang sama kalau ada */
 for(const [k,l] of [...G]){if(!k.endsWith('\t\t'))continue;const t=[...G.keys()].find(j=>j!=k&&j.startsWith(k.slice(0,-1))&&!j.endsWith('\t\t'));if(t){G.get(t).push(...l);G.delete(k)}}
 const steps=[];
-[...G.entries()].sort((a,b)=>a[0].localeCompare(b[0])).forEach(([k,l])=>{l.sort(rbOrd);const m=l.length>1;l.forEach((x,n)=>steps.push({id:x.id,g:m?k:'',ringkas:m,akhir:m&&n==l.length-1}))});
-lain.sort(rbOrd).forEach(x=>steps.push({id:x.id,g:'',ringkas:false,akhir:false}));
+[...G.entries()].sort((a,b)=>a[0].localeCompare(b[0])).forEach(([k,l])=>{l.sort(rbOrd);const m=l.length>1;l.forEach(x=>steps.push({id:x.id,g:m?k:'',ringkas:m}));if(m)steps.push({total:true,g:k})});
+lain.sort(rbOrd).forEach(x=>steps.push({id:x.id,g:'',ringkas:false}));
 RB.q={steps,i:0,ok:0,skip:0,sent:{}};rbStep()}
-function rbSendOne(id){RB.q={steps:[{id,g:'',ringkas:false,akhir:false}],i:0,ok:0,skip:0,sent:{},one:true};rbStep()}
-function rbQSheet(isi,note){const q=RB.q,n=q.steps.length,last=q.i>=n-1;
-open(`<h3 class="pt">${q.one?'Kirim reimburse':'Kirim '+(q.i+1)+' dari '+n}</h3>
+function rbSendOne(id){RB.q={steps:[{id,g:'',ringkas:false}],i:0,ok:0,skip:0,sent:{},one:true};rbStep()}
+function rbQSheet(isi,note){const q=RB.q,s=q.steps[q.i],last=q.i>=q.steps.length-1,foto=l=>l.filter(v=>!v.total).length;
+open(`<h3 class="pt">${q.one?'Kirim reimburse':s.total?'Kirim total':'Kirim '+foto(q.steps.slice(0,q.i+1))+' dari '+foto(q.steps)}</h3>
 <div class="rbc"><div class="rbm">${isi}</div></div>
 ${note?`<p class="sub">${note}</p>`:''}
 <div class="ab"><button class="btn w" onclick="rbNext(true)">${q.one?'SUDAH TERKIRIM':last?'TERKIRIM, SELESAI':'TERKIRIM, LANJUT'}</button></div>
-<div class="ab g2"><button class="btn gy" onclick="rbStep()">BUKA ULANG</button>${q.one?'':'<button class="btn gy" onclick="rbNext(false)">LEWATI</button>'}<button class="btn dg" onclick="rbStop()">${q.one?'BATAL':'BERHENTI'}</button></div>`)}
-const rbTot=(x,ids)=>({n:ids.length+1,sum:ids.reduce((a,id)=>a+(((RB.items||[]).find(i=>i.id==id)||{}).nominal||0),x.nominal)});
-const rbIsiItem=(x,t)=>`<img src="/api/reimburse/${x.id}/foto" alt="Foto nota"><span class="bd"><b>${rbRp(x.nominal)}</b><small>${rbTgl(x.tanggal)}${x.nama?' · '+esc(x.nama):''}</small>${t?`<small>Total ${rbRp(t.sum)} · ${t.n} reimburse</small>`:''}</span>`;
-async function rbStep(){const q=RB.q;if(!q)return;const s=q.steps[q.i];if(!s)return rbDone();
+<div class="ab g2"><button class="btn gy" onclick="rbStep()">BUKA ULANG</button>${q.one||s.total?'':'<button class="btn gy" onclick="rbNext(false)">LEWATI</button>'}<button class="btn dg" onclick="rbStop()">${q.one?'BATAL':'BERHENTI'}</button></div>`)}
+const rbIsiItem=x=>`<img src="/api/reimburse/${x.id}/foto" alt="Foto nota"><span class="bd"><b>${rbRp(x.nominal)}</b><small>${rbTgl(x.tanggal)}${x.nama?' · '+esc(x.nama):''}</small></span>`;
+function rbIsiTotal(ids){const L=(RB.items||[]).filter(x=>ids.includes(x.id)),a=L.find(x=>x.rekening||x.bank),nama=(L.find(x=>x.nama)||{}).nama,rek=a?[a.rekening,a.bank].filter(Boolean).map(esc).join(' '):'';
+return`<span class="bd"><b>Total ${rbRp(L.reduce((t,x)=>t+x.nominal,0))}</b><small>${nama?esc(nama)+' · ':''}${L.length} reimburse</small>${rek?`<small>${rek}</small>`:''}</span>`}
+/* Buka WhatsApp untuk langkah yang sedang tampil; hasil yang datang setelah pindah langkah diabaikan */
+async function rbKirim(url,body,isi,noteWeb){const q=RB.q,i=q.i,kini=()=>RB.q===q&&q.i===i;
+rbQSheet(isi);
+try{const r=await rbApi(url,'POST',body);if(!r.shared&&kini()){rbWeb('https://wa.me/?text='+encodeURIComponent(r.text));rbQSheet(isi,noteWeb)}}
+catch(e){if(kini())rbQSheet(isi,e.message)}}
+function rbStep(){const q=RB.q;if(!q)return;const s=q.steps[q.i];if(!s)return rbDone();
+if(s.total){const ids=q.sent[s.g]||[];if(!ids.length){q.i++;return rbStep()}
+return rbKirim('/api/reimburse/total',{ids},rbIsiTotal(ids),'Di luar Android teks dibuka lewat WhatsApp Web. Setelah mengirim, tekan tombol di bawah.')}
 const x=(RB.items||[]).find(i=>i.id==s.id);if(!x){q.i++;return rbStep()}
-const ids=s.akhir?(q.sent[s.g]||[]):null,t=ids?rbTot(x,ids):null;
-rbQSheet(rbIsiItem(x,t));
-try{const body={ringkas:!!s.ringkas};if(ids)body.total=ids;
-const r=await rbApi('/api/reimburse/'+x.id+'/kirim','POST',body);if(!r.shared){rbWeb('https://wa.me/?text='+encodeURIComponent(r.text));rbQSheet(rbIsiItem(x,t),'Di luar Android hanya teks yang dibuka (foto tidak ikut). Setelah mengirim, tekan tombol di bawah.')}}
-catch(e){rbQSheet(rbIsiItem(x,t),e.message)}}
-async function rbNext(sent){const q=RB.q;if(!q)return;const s=q.steps[q.i];
-if(sent){try{await rbApi('/api/reimburse/'+s.id+'/status','POST',{terkirim:true});q.ok++;if(s.g)(q.sent[s.g]=q.sent[s.g]||[]).push(s.id)}catch(e){toast(e.message,3000);return}}else q.skip++;
+return rbKirim('/api/reimburse/'+x.id+'/kirim',{ringkas:!!s.ringkas},rbIsiItem(x),'Di luar Android hanya teks yang dibuka (foto tidak ikut). Setelah mengirim, tekan tombol di bawah.')}
+async function rbNext(sent){const q=RB.q;if(!q||q.busy)return;const s=q.steps[q.i];
+if(!s.total){if(sent){q.busy=true;try{await rbApi('/api/reimburse/'+s.id+'/status','POST',{terkirim:true})}catch(e){toast(e.message,3000);return}finally{q.busy=false}
+if(RB.q!==q)return;q.ok++;if(s.g)(q.sent[s.g]=q.sent[s.g]||[]).push(s.id)}else q.skip++}
 q.i++;if(q.i<q.steps.length)return rbStep();rbDone()}
 async function rbDone(){const q=RB.q;RB.q=null;close();await rbLoad();toast(q.ok+' reimburse terkirim'+(q.skip?', '+q.skip+' dilewati':''),3200)}
 async function rbStop(){const q=RB.q;RB.q=null;close();await rbLoad();if(q&&!q.one)toast(q.ok?q.ok+' terkirim, sisanya tetap di Belum Dikirim':'Pengiriman dihentikan',3200)}

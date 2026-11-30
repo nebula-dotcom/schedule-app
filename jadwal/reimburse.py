@@ -48,6 +48,12 @@ def berkas_nama() -> Path:
     return folder() / "nama.json"
 
 
+# Penulisan baku nama bank; data lama yang tersimpan sebagai "Dana" ikut menjadi "DANA"
+def baku_bank(bank) -> str:
+    bank = str(bank or "")
+    return "DANA" if bank.casefold() == "dana" else bank
+
+
 def berkas_foto(item_id: str) -> Path:
     if not ID_RE.match(item_id):
         raise ReimburseError(404, "Reimburse tidak ditemukan.")
@@ -60,7 +66,13 @@ def _muat() -> list[dict]:
         data = json.loads(berkas_daftar().read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return []
-    return [x for x in data if isinstance(x, dict) and ID_RE.match(str(x.get("id", "")))] if isinstance(data, list) else []
+    if not isinstance(data, list):
+        return []
+    hasil = [x for x in data if isinstance(x, dict) and ID_RE.match(str(x.get("id", "")))]
+    for x in hasil:
+        if x.get("bank"):
+            x["bank"] = baku_bank(x["bank"])
+    return hasil
 
 
 def _tulis_json(jalur: Path, data) -> None:
@@ -92,7 +104,7 @@ def _muat_nama() -> list[dict] | None:
 def _gabung_nama(urut: list[dict]) -> list[dict]:
     hasil: dict[str, dict] = {}
     for x in urut:
-        rek, bank = str(x.get("rekening", "")), str(x.get("bank", ""))
+        rek, bank = str(x.get("rekening", "")), baku_bank(x.get("bank", ""))
         ada = hasil.get(_kunci_nama(x["nama"]))
         if ada is None:
             hasil[_kunci_nama(x["nama"])] = {"nama": x["nama"], "rekening": rek, "bank": bank}
@@ -155,7 +167,7 @@ def periksa(data, baru: bool) -> dict:
         "nominal": nominal,
         "nama": bersih(data.get("nama"), KUNCI_TEKS["nama"]),
         "rekening": rekening,
-        "bank": bersih(data.get("bank"), KUNCI_TEKS["bank"]),
+        "bank": baku_bank(bersih(data.get("bank"), KUNCI_TEKS["bank"])),
         "catatan": bersih(data.get("catatan"), KUNCI_TEKS["catatan"], satu_baris=False),
     }
 
@@ -324,34 +336,27 @@ def _rekening(item: dict) -> str:
     return " ".join(x for x in (item.get("rekening", ""), f"*{item['bank']}*" if item.get("bank") else "") if x)
 
 
-# Teks WhatsApp: Tanggal dan Nama dicetak tebal; baris kosong dilewati.
-# Mode ringkas (dikirim bersama ringkasan satu nama) hanya memuat Tanggal, Nominal, dan Catatan
+# Teks WhatsApp per nota: Catatan, Tanggal, Nominal; Tanggal dan Nama dicetak tebal; baris kosong dilewati.
+# Mode ringkas (2+ reimburse satu nama) tanpa Nama dan Rekening karena keduanya ada di teks total
 def pesan(item: dict, ringkas: bool = False) -> str:
-    baris = [f"Tanggal: *{tanggal_id(item['tanggal'])}*", f"Nominal: {rupiah(item['nominal'])}"]
+    baris = [f"Catatan: {item['catatan']}"] if item.get("catatan") else []
+    baris += [f"Tanggal: *{tanggal_id(item['tanggal'])}*", f"Nominal: {rupiah(item['nominal'])}"]
     if not ringkas:
         if item.get("nama"):
             baris.append(f"Nama: *{item['nama']}*")
         if _rekening(item):
             baris.append(f"Rekening: {_rekening(item)}")
-    if item.get("catatan"):
-        baris.append(f"Catatan: {item['catatan']}")
     return "\n".join(baris)
 
 
-# Ringkasan satu nama: total nominal semua reimburse yang dikirim, rekening, dan nama
+# Teks total satu nama: Nama, Rekening, lalu total nominal semua reimburse yang terkirim
 def pesan_ringkasan(items: list[dict]) -> str:
     if not items:
         raise ReimburseError(400, "Permintaan tidak valid.")
     acuan = next((x for x in items if _rekening(x)), items[0])
-    baris = [f"Total: {rupiah(sum(int(x['nominal']) for x in items))}"]
+    nama = next((x["nama"] for x in items if x.get("nama")), "")
+    baris = [f"Nama: *{nama}*"] if nama else []
     if _rekening(acuan):
         baris.append(f"Rekening: {_rekening(acuan)}")
-    nama = next((x["nama"] for x in items if x.get("nama")), "")
-    if nama:
-        baris.append(f"Nama: *{nama}*")
+    baris.append(f"Total: {rupiah(sum(int(x['nominal']) for x in items))}")
     return "\n".join(baris)
-
-
-# Reimburse terakhir dalam satu nama: teks ringkasnya diikuti total semua yang dikirim bersamanya
-def pesan_dengan_total(item: dict, sebelumnya: list[dict]) -> str:
-    return pesan(item, ringkas=True) + "\n\n" + pesan_ringkasan(sebelumnya + [item])

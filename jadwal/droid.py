@@ -200,6 +200,25 @@ def share_whatsapp(name: str, data: bytes, mime: str, text: str) -> str:
     return run_on_main(_share_whatsapp, name, data, mime, text)
 
 
+# Kirim teks saja (total reimburse) ke WhatsApp; teksnya juga disalin ke papan klip
+def share_whatsapp_teks(text: str) -> str:
+    return run_on_main(_share_teks, text)
+
+
+def _share_teks(text: str) -> str:
+    from jnius import autoclass
+    Intent = autoclass("android.content.Intent")
+    _salin_teks(text)
+
+    def buat():
+        niat = Intent(Intent.ACTION_SEND)
+        niat.setType("text/plain")
+        niat.putExtra(Intent.EXTRA_TEXT, text)
+        return niat
+
+    return _buka_whatsapp(Intent, buat, _activity())
+
+
 # Simpan foto ke MediaStore agar WhatsApp bisa membacanya (tanpa izin tambahan); salinan lama dengan nama sama diganti
 def _uri_foto(name: str, data: bytes, mime: str):
     from jnius import autoclass
