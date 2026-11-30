@@ -94,6 +94,8 @@ nav button.on{color:var(--pri);font-weight:600}nav button.on::after{content:"";p
 .rbt b{color:var(--ink);font-size:calc(15px*var(--u));font-weight:700}
 .rbe{text-align:center;color:var(--mute);padding:34px 14px;margin-top:12px;background:var(--card);border:1px dashed var(--line);border-radius:12px}
 .rbp{display:block;width:100%;max-height:26vh;object-fit:contain;border-radius:10px;border:1px solid var(--line);background:var(--bg);margin-bottom:10px}
+.rbn{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:84px;padding:12px;text-align:center;color:var(--mute);font-size:calc(12px*var(--u))}
+.rbn b{color:var(--ink);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rbk{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid var(--line)}
 .rbk span{color:var(--mute)}.rbk b{text-align:right;font-weight:600;min-width:0;overflow-wrap:anywhere}
 .fl{display:block;color:var(--mute);font-size:calc(11.5px*var(--u));font-weight:600;margin:0 0 5px 2px}
@@ -711,10 +713,10 @@ async function rbDel(id){try{await rbApi('/api/reimburse/'+id+'/hapus','POST')}c
 const rbFmt=v=>String(v||'').replace(/\D/g,'').slice(0,12).replace(/\B(?=(\d{3})+(?!\d))/g,'.');
 function rbNom(el){el.value=rbFmt(el.value)}
 function rbForm(id){const x=id==-1?null:(RB.items||[]).find(i=>i.id==id);if(id!=-1&&!x)return;
-RB.f={id:x?x.id:null,foto:null,tanggal:x?x.tanggal:rbHari(),nominal:x?String(x.nominal):'',nama:x?x.nama:'',rekening:x?x.rekening:'',bank:x?x.bank:'',catatan:x?x.catatan:''};rbFormDraw()}
+RB.f={id:x?x.id:null,foto:null,mentah:'',tanggal:x?x.tanggal:rbHari(),nominal:x?String(x.nominal):'',nama:x?x.nama:'',rekening:x?x.rekening:'',bank:x?x.bank:'',catatan:x?x.catatan:''};rbFormDraw()}
 function rbSync(){const g=i=>$('#'+i);if(!g('rbt'))return;Object.assign(RB.f,{tanggal:g('rbt').value,nominal:g('rbn').value.replace(/\D/g,''),nama:g('rba').value,rekening:g('rbr').value,catatan:g('rbc').value})}
 function rbFormDraw(){const f=RB.f,src=f.foto||(f.id?'/api/reimburse/'+f.id+'/foto':'');
-open(`<h3 class="pt">${f.id?'Ubah reimburse':'Tambah reimburse'}</h3>${src?`<img class="rbp" src="${src}" alt="Foto nota">`:''}<button type="button" class="btn gy w" onclick="$('#rbf').click()">${ico('img',18)}${src?'Ganti foto nota':'Pilih foto nota dari galeri'}</button><input type="file" id="rbf" class="imp-f" accept="image/*" onchange="rbPick(this)">
+open(`<h3 class="pt">${f.id?'Ubah reimburse':'Tambah reimburse'}</h3>${src?(f.mentah?`<div class="rbp rbn"><b>${esc(f.mentah)}</b>Foto dipilih. Pratinjau muncul setelah disimpan.</div>`:`<img class="rbp" src="${src}" alt="Foto nota">`):''}<button type="button" class="btn gy w" onclick="$('#rbf').click()">${ico('img',18)}${src?'Ganti foto nota':'Pilih foto nota dari galeri'}</button><input type="file" id="rbf" class="imp-f" accept="image/*" onchange="rbPick(this)">
 <label class="fl" for="rbt" style="margin-top:12px">Tanggal</label><input type="date" id="rbt" value="${f.tanggal}">
 <label class="fl" for="rbn">Nominal (Rp)</label><input id="rbn" inputmode="numeric" autocomplete="off" placeholder="0" value="${rbFmt(f.nominal)}" oninput="rbNom(this)">
 <label class="fl" for="rba">Nama (opsional)</label><input id="rba" maxlength="60" autocomplete="off" placeholder="Nama pemilik uang atau penerima" value="${esc(f.nama)}">
@@ -726,8 +728,13 @@ open(`<h3 class="pt">${f.id?'Ubah reimburse':'Tambah reimburse'}</h3>${src?`<img
 function rbShrink(file){return new Promise((ok,no)=>{const u=URL.createObjectURL(file),im=new Image();
 im.onload=()=>{const w=im.naturalWidth,h=im.naturalHeight;if(!w||!h){URL.revokeObjectURL(u);return no()}const k=Math.min(1,1600/Math.max(w,h)),c=document.createElement('canvas');c.width=Math.round(w*k);c.height=Math.round(h*k);const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);ok(c.toDataURL('image/jpeg',.82))};
 im.onerror=()=>{URL.revokeObjectURL(u);no()};im.src=u})}
+const RB_MAX_ASLI=11*1048576;
+function rbRaw(file){return new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=()=>no();r.readAsDataURL(file)})}
 async function rbPick(inp){const file=inp.files&&inp.files[0];if(!file)return;rbSync();
-try{RB.f.foto=await rbShrink(file)}catch(e){toast('Foto tidak bisa dibaca. Pilih foto JPG atau PNG.',3000);return}rbFormDraw()}
+try{RB.f.foto=await rbShrink(file);RB.f.mentah=''}
+catch(e){if(file.size>RB_MAX_ASLI){toast('Foto terlalu besar (maksimal 11 MB). Pilih foto lain.',3200);return}
+try{RB.f.foto=await rbRaw(file);RB.f.mentah=file.name||'foto'}catch(e2){toast('Foto tidak bisa dibaca. Coba pilih foto lain.',3200);return}}
+rbFormDraw()}
 async function rbSave(){rbSync();const f=RB.f;
 if(!f.id&&!f.foto)return toast('Pilih foto nota dulu');
 if(!f.tanggal)return toast('Isi tanggal dulu');

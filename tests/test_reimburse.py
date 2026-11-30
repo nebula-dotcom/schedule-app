@@ -103,6 +103,110 @@ class FotoNota(DataSementara):
                 reimburse.berkas_foto(salah)
 
 
+def gambar_b64(mode, fmt, ukuran=(64, 48)):
+    out = io.BytesIO()
+    Image.new(mode, ukuran).save(out, fmt)
+    return base64.b64encode(out.getvalue()).decode()
+
+
+HEIC_PALSU = b"\x00\x00\x00\x18ftypheic" + b"\x00" * 64       # Pillow tidak mengenalinya
+
+
+class FormatFoto(DataSementara):
+    def test_semua_format_umum_diubah_jadi_jpeg(self):
+        from PIL import features
+        kasus = [("RGB", "JPEG"), ("CMYK", "JPEG"), ("L", "JPEG"), ("RGBA", "PNG"), ("P", "PNG"), ("LA", "PNG"),
+                 ("I;16", "PNG"), ("RGB", "WEBP"), ("P", "GIF"), ("RGB", "BMP"), ("RGB", "TIFF"), ("I;16", "TIFF"),
+                 ("RGBA", "ICO"), ("RGB", "PPM")]
+        for mode, fmt in kasus:
+            with self.subTest(fmt=fmt, mode=mode):
+                if fmt == "WEBP" and not features.check("webp"):
+                    self.skipTest("Pillow tanpa WebP")
+                item = reimburse.tambah(isian(foto=gambar_b64(mode, fmt)))
+                self.assertEqual(Image.open(io.BytesIO(reimburse.foto(item["id"]))).format, "JPEG")
+
+    def test_jpeg_tidak_memanggil_dekoder_android(self):
+        with mock.patch.object(droid, "ON_ANDROID", True), mock.patch.object(droid, "decode_gambar") as dec:
+            reimburse.tambah(isian())
+        dec.assert_not_called()
+
+    def test_format_asing_dialihkan_ke_dekoder_android(self):
+        jpeg = base64.b64decode(foto_b64((40, 30)))
+        with mock.patch.object(droid, "ON_ANDROID", True), \
+                mock.patch.object(droid, "decode_gambar", return_value=jpeg) as dec:
+            item = reimburse.tambah(isian(foto=base64.b64encode(HEIC_PALSU).decode()))
+        self.assertEqual(dec.call_args[0][0], HEIC_PALSU)
+        self.assertEqual(Image.open(io.BytesIO(reimburse.foto(item["id"]))).format, "JPEG")
+
+    def test_format_asing_ditolak_kalau_android_gagal_atau_bukan_android(self):
+        kirim = isian(foto=base64.b64encode(HEIC_PALSU).decode())
+        with mock.patch.object(droid, "ON_ANDROID", True), \
+                mock.patch.object(droid, "decode_gambar", side_effect=OSError("gagal")):
+            with self.assertRaises(reimburse.ReimburseError) as ctx:
+                reimburse.tambah(kirim)
+        self.assertEqual(ctx.exception.status, 422)
+        self.assertNotIn("JPG atau PNG", ctx.exception.message)
+        with mock.patch.object(droid, "ON_ANDROID", False), self.assertRaises(reimburse.ReimburseError):
+            reimburse.tambah(kirim)
+        self.assertEqual(reimburse.daftar(), [])
+
+
+# Kelas Java palsu untuk menguji decode_gambar tanpa perangkat
+class FakeBerkas:
+    def __init__(self, jalur):
+        self.jalur = jalur
+
+
+class FakeAliran:
+    def __init__(self, jalur):
+        self.fh = open(jalur, "wb")
+
+    def flush(self): self.fh.flush()
+    def close(self): self.fh.close()
+
+
+class FakeBitmap:
+    def __init__(self, isi): self.isi = isi
+
+    def compress(self, format_, mutu, aliran):
+        aliran.fh.write(self.isi)
+        return True
+
+
+class DekoderAndroid(unittest.TestCase):
+    def jalankan(self, sdk=33, data=b"HEIC-ASLI"):
+        catatan = {}
+        keluar = base64.b64decode(foto_b64((20, 10)))
+
+        class FakeDecoder:
+            @staticmethod
+            def createSource(berkas):
+                catatan["masuk"] = berkas.jalur
+                catatan["isi_masuk"] = Path(berkas.jalur).read_bytes()
+                return berkas
+
+            @staticmethod
+            def decodeBitmap(sumber):
+                return FakeBitmap(keluar)
+
+        kelas = {"android.os.Build$VERSION": types.SimpleNamespace(SDK_INT=sdk), "android.graphics.ImageDecoder": FakeDecoder,
+                 "java.io.File": FakeBerkas, "java.io.FileOutputStream": FakeAliran,
+                 "android.graphics.Bitmap$CompressFormat": types.SimpleNamespace(JPEG="JPEG")}
+        jnius = types.SimpleNamespace(autoclass=lambda nama: kelas[nama])
+        with mock.patch.dict(sys.modules, {"jnius": jnius}):
+            return droid.decode_gambar(data), catatan, keluar
+
+    def test_mengubah_lewat_dekoder_bawaan_android_dan_membersihkan_berkas_sementara(self):
+        hasil, catatan, keluar = self.jalankan()
+        self.assertEqual(hasil, keluar)
+        self.assertEqual(catatan["isi_masuk"], b"HEIC-ASLI")
+        self.assertFalse(Path(catatan["masuk"]).exists())
+
+    def test_android_lama_ditolak(self):
+        with self.assertRaises(OSError):
+            self.jalankan(sdk=27)
+
+
 class DaftarReimburse(DataSementara):
     def test_tambah_ubah_tandai_hapus(self):
         a = reimburse.tambah(isian())
@@ -288,6 +392,12 @@ class HalamanReimburse(unittest.TestCase):
         self.assertIn("['reimburse','rcp','Reimburse']", html)
         self.assertIn('accept="image/*"', html)
         self.assertTrue("window.open" not in html)      # open() di halaman adalah popup bawah milik aplikasi
+
+    def test_pemilih_foto_menerima_semua_format(self):
+        html = (cfg.WEB_DIR / "index.html").read_text(encoding="utf-8")
+        self.assertIn('accept="image/*"', html)
+        self.assertIn("function rbRaw(", html)                  # cadangan: kirim file asli kalau WebView tidak bisa membukanya
+        self.assertTrue("JPG atau PNG" not in html)
 
     def test_nav_bawah_tiga_tab_dan_jadwal_global_di_menu_home(self):
         html = (cfg.WEB_DIR / "index.html").read_text(encoding="utf-8")

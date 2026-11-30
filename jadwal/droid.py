@@ -155,6 +155,41 @@ def _save_to_downloads(name: str, data: bytes, mime: str) -> None:
         out.close()
 
 
+# Ubah gambar yang dikenali Android (HEIC/HEIF, AVIF, dll.) jadi JPEG lewat dekoder bawaan Android
+def decode_gambar(data: bytes) -> bytes:
+    import tempfile
+    from jnius import autoclass
+    if autoclass("android.os.Build$VERSION").SDK_INT < 28:
+        raise OSError("Format foto ini butuh Android 9 atau lebih baru.")
+    ImageDecoder = autoclass("android.graphics.ImageDecoder")
+    Berkas = autoclass("java.io.File")
+    Keluar = autoclass("java.io.FileOutputStream")
+    Format = autoclass("android.graphics.Bitmap$CompressFormat")
+    fd_masuk, masuk = tempfile.mkstemp(suffix=".img")
+    fd_keluar, keluar = tempfile.mkstemp(suffix=".jpg")
+    os.close(fd_keluar)
+    try:
+        with os.fdopen(fd_masuk, "wb") as fh:
+            fh.write(data)
+        bitmap = ImageDecoder.decodeBitmap(ImageDecoder.createSource(Berkas(masuk)))
+        aliran = Keluar(keluar)
+        try:
+            berhasil = bitmap.compress(Format.JPEG, 90, aliran)
+            aliran.flush()
+        finally:
+            aliran.close()
+        if not berhasil:
+            raise OSError("Android gagal mengubah foto.")
+        with open(keluar, "rb") as fh:
+            return fh.read()
+    finally:
+        for jalur in (masuk, keluar):
+            try:
+                os.unlink(jalur)
+            except OSError:
+                pass
+
+
 # Paket WhatsApp yang dicoba berurutan: WhatsApp biasa, lalu WhatsApp Business
 WHATSAPP_PAKET = ("com.whatsapp", "com.whatsapp.w4b")
 FOLDER_FOTO = "Pictures/Reimburse"

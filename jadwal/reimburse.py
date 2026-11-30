@@ -13,6 +13,7 @@ import uuid
 from datetime import date, datetime
 from pathlib import Path
 
+from . import droid
 from . import settings as cfg
 
 # Batas isian dan ukuran foto
@@ -99,6 +100,31 @@ def periksa(data, baru: bool) -> dict:
     }
 
 
+# Buka gambar apa pun: Pillow dulu (JPEG, PNG, WebP, GIF, BMP, TIFF, dll.), lalu dekoder bawaan Android (HEIC, AVIF, dll.)
+def _buka_gambar(mentah: bytes):
+    from PIL import Image, ImageOps, UnidentifiedImageError
+    try:                                    # HEIC/HEIF di komputer kalau pustakanya terpasang (opsional)
+        import pillow_heif
+        pillow_heif.register_heif_opener()
+    except Exception:
+        pass
+    gagal = (UnidentifiedImageError, OSError, ValueError, SyntaxError, Image.DecompressionBombError)
+    try:
+        gambar = ImageOps.exif_transpose(Image.open(io.BytesIO(mentah)))
+        gambar.load()
+        return gambar
+    except gagal:
+        pass
+    if droid.ON_ANDROID:
+        try:
+            gambar = Image.open(io.BytesIO(droid.decode_gambar(mentah)))
+            gambar.load()
+            return gambar
+        except Exception:
+            pass
+    raise ReimburseError(422, "Foto tidak bisa dibaca. Coba pilih foto lain.")
+
+
 # Ubah foto kiriman (data URL atau base64) jadi JPEG ringan
 def siapkan_foto(isi) -> bytes:
     if not isinstance(isi, str) or not isi:
@@ -108,15 +134,10 @@ def siapkan_foto(isi) -> bytes:
     try:
         mentah = base64.b64decode(isi, validate=False)
     except (binascii.Error, ValueError):
-        raise ReimburseError(422, "Foto tidak bisa dibaca.")
-    from PIL import Image, ImageOps, UnidentifiedImageError
+        raise ReimburseError(422, "Foto tidak bisa dibaca. Coba pilih foto lain.")
+    from PIL import Image
 
-    try:
-        gambar = Image.open(io.BytesIO(mentah))
-        gambar = ImageOps.exif_transpose(gambar)
-        gambar.load()
-    except (UnidentifiedImageError, OSError, ValueError, SyntaxError):
-        raise ReimburseError(422, "Foto tidak bisa dibaca. Pilih foto JPG atau PNG.")
+    gambar = _buka_gambar(mentah)
     gambar.thumbnail((MAX_SISI_FOTO, MAX_SISI_FOTO))
     if gambar.mode in ("RGBA", "LA", "P"):
         latar = Image.new("RGB", gambar.size, "white")
