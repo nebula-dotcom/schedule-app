@@ -757,7 +757,7 @@ function rbSendOne(id){RB.q={ids:[id],i:0,ok:0,skip:0,one:true};rbStep()}
 function rbQSheet(x,note){const q=RB.q,n=q.ids.length,last=q.i>=n-1;
 open(`<h3 class="pt">${q.one?'Kirim reimburse':'Kirim '+(q.i+1)+' dari '+n}</h3>
 <div class="rbc"><div class="rbm"><img src="/api/reimburse/${x.id}/foto" alt="Foto nota"><span class="bd"><b>${rbRp(x.nominal)}</b><small>${rbTgl(x.tanggal)}${x.nama?' · '+esc(x.nama):''}</small></span></div></div>
-<p class="sub">${note||'Di WhatsApp, pilih chat tujuan lalu tekan kirim. Setelah itu kembali ke aplikasi ini.'}</p>
+<p class="sub">${note||'Di WhatsApp, pilih chat tujuan lalu tekan kirim. Kalau teks tidak ikut muncul, tekan lama kolom keterangan lalu pilih Tempel (teks sudah disalin). Setelah itu kembali ke aplikasi ini.'}</p>
 <div class="ab"><button class="btn w" onclick="rbNext(true)">${q.one?'SUDAH TERKIRIM':last?'TERKIRIM, SELESAI':'TERKIRIM, LANJUT'}</button></div>
 <div class="ab g2"><button class="btn gy" onclick="rbStep()">BUKA ULANG</button>${q.one?'':'<button class="btn gy" onclick="rbNext(false)">LEWATI</button>'}<button class="btn dg" onclick="rbStop()">${q.one?'BATAL':'BERHENTI'}</button></div>`)}
 async function rbStep(){const q=RB.q;if(!q)return;const x=(RB.items||[]).find(i=>i.id==q.ids[q.i]);if(!x){q.i++;return q.i<q.ids.length?rbStep():rbDone()}

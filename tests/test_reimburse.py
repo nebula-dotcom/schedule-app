@@ -367,6 +367,28 @@ class ShareWhatsapp(unittest.TestCase):
         niat = akt.dibuka[0]
         self.assertEqual((niat.extra["STREAM"], niat.extra["TEXT"], niat.tipe), ("content://foto/1", "halo", "image/jpeg"))
 
+    def test_teks_disalin_ke_papan_klip_dan_kegagalannya_tidak_menghalangi_kirim(self):
+        klip = []
+
+        class FakeClipData:
+            @staticmethod
+            def newPlainText(label, isi): return (label, isi)
+
+        class FakeManager:
+            def setPrimaryClip(self, c): klip.append(c)
+
+        akt = types.SimpleNamespace(getSystemService=lambda nama: FakeManager())
+        kelas = {"android.content.ClipData": FakeClipData,
+                 "android.content.Context": types.SimpleNamespace(CLIPBOARD_SERVICE="clipboard"),
+                 "java.lang.String": lambda x: x}
+        jnius = types.SimpleNamespace(autoclass=lambda nama: kelas[nama], cast=lambda t, o: o)
+        with mock.patch.dict(sys.modules, {"jnius": jnius}), mock.patch.object(droid, "_activity", return_value=akt):
+            self.assertTrue(droid._salin_teks("halo"))
+        self.assertEqual(klip, [("Teks reimburse", "halo")])
+        with mock.patch.dict(sys.modules, {"jnius": types.SimpleNamespace(autoclass=lambda nama: 1 / 0, cast=None)}):
+            self.assertFalse(droid._salin_teks("halo"))
+        self.assertEqual(self.jalankan({"com.whatsapp"})[0], "com.whatsapp")
+
     def test_pindah_ke_whatsapp_business_lalu_menu_bagikan(self):
         self.assertEqual(self.jalankan({"com.whatsapp.w4b"})[0], "com.whatsapp.w4b")
         hasil, akt = self.jalankan(set())

@@ -237,6 +237,22 @@ def _uri_foto(name: str, data: bytes, mime: str):
     return uri
 
 
+# Salin teks ke papan klip; WhatsApp di sebagian HP membuang teks kalau ada foto, jadi teks bisa ditempel manual
+def _salin_teks(text: str) -> bool:
+    try:
+        from jnius import autoclass, cast
+        ClipData = autoclass("android.content.ClipData")
+        Context = autoclass("android.content.Context")
+        String = autoclass("java.lang.String")
+        Char = "java.lang.CharSequence"
+        klip = ClipData.newPlainText(cast(Char, String("Teks reimburse")), cast(Char, String(text)))
+        _activity().getSystemService(Context.CLIPBOARD_SERVICE).setPrimaryClip(klip)
+        return True
+    except Exception as err:
+        print("salin_teks:", err)
+        return False
+
+
 # Buka WhatsApp dengan foto dan teks; kalau tidak ada, tampilkan pilihan aplikasi bagikan
 def _share_whatsapp(name: str, data: bytes, mime: str, text: str) -> str:
     from jnius import autoclass, cast
@@ -245,6 +261,7 @@ def _share_whatsapp(name: str, data: bytes, mime: str, text: str) -> str:
     Intent = autoclass("android.content.Intent")
     uri = _uri_foto(name, data, mime)
     activity = _activity()
+    _salin_teks(text)
 
     def buat():
         niat = Intent(Intent.ACTION_SEND)
