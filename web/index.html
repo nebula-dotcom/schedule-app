@@ -32,8 +32,8 @@ button,input,select{font:inherit;color:inherit}svg{flex:none}
 /* Tombol umum */
 .btn{border:0;background:var(--pri);color:#fff;font-weight:600;font-size:calc(12.5px*var(--u));border-radius:9px;padding:0 12px;min-height:38px;display:inline-flex;align-items:center;justify-content:center;gap:6px}
 .btn.w{width:100%}.btn.dg{background:#fde8ea;color:#b4232f}.btn.gn{background:#15803d}.btn.gy{background:#e5e7eb;color:#374151}
-/* Tab Settings, Administrator, Print Jadwal */
-.tb{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));background:var(--card);border:1px solid var(--line);border-radius:10px;margin-bottom:4px}
+/* Menu tab Home: Settings, Admin, Jadwal, Print */
+.tb{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:var(--card);border:1px solid var(--line);border-radius:10px;margin-bottom:4px}
 .tb button{width:100%;min-width:0;border:0;background:none;min-height:42px;padding:0;font-weight:600;color:var(--mute);display:flex;align-items:center;justify-content:center;gap:5px;position:relative;font-size:calc(clamp(11px,3.3vw,12px)*var(--u));line-height:1;white-space:nowrap}
 .tb svg{display:block;flex:none}.tb span{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .tb button.on{color:var(--pri)}.tb button.on::after{content:"";position:absolute;left:18%;right:18%;bottom:0;height:2px;border-radius:2px;background:var(--pri)}
@@ -74,11 +74,34 @@ button,input,select{font:inherit;color:inherit}svg{flex:none}
 /* Tabel dasar */
 table{border-collapse:separate;border-spacing:0;width:100%;font-size:calc(12px*var(--u));text-align:center}
 td,th{padding:6px 2px;border-bottom:1px solid var(--line)}th{color:var(--mute);font-weight:600}
-/* Nav bawah: Ringkasan, Home, Jadwal Global */
+/* Nav bawah: Ringkasan, Home, Reimburse */
 nav{position:fixed;bottom:0;left:0;right:0;z-index:10;background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
 nav div{max-width:480px;margin:auto;display:flex}
 nav button{flex:1;border:0;background:none;color:var(--mute);font-size:calc(11px*var(--u));font-weight:500;min-height:52px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;position:relative}
 nav button.on{color:var(--pri);font-weight:600}nav button.on::after{content:"";position:absolute;left:18%;right:18%;bottom:3px;height:2px;border-radius:2px;background:var(--pri)}
+/* Halaman Reimburse */
+.rbl{display:flex;flex-direction:column;gap:10px;margin-bottom:12px}
+.rbc{display:flex;gap:10px;align-items:center;padding:10px;background:var(--card);border:1px solid var(--line);border-radius:12px;margin-bottom:0}
+.rbm{display:flex;gap:12px;align-items:center;flex:1;min-width:0;border:0;background:none;padding:0;text-align:left;color:var(--ink)}
+.rbm img,.rbm .nf{width:64px;height:64px;border-radius:9px;object-fit:cover;flex:none;background:var(--alt);border:1px solid var(--line)}
+.rbm .nf{display:block}
+.rbm .bd{display:flex;flex-direction:column;gap:2px;min-width:0}
+.rbm b{font-size:calc(15px*var(--u));font-weight:700;letter-spacing:-.2px}
+.rbm small{color:var(--mute);font-size:calc(11.5px*var(--u));overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rbc .sd{flex:none;width:40px;height:40px;border-radius:10px;border:0;background:var(--soft);color:var(--pri);display:grid;place-items:center}
+.rbc+.sub{margin-top:10px}
+.rbt{display:flex;justify-content:space-between;align-items:baseline;margin:12px 2px 10px;color:var(--mute);font-size:calc(12px*var(--u))}
+.rbt b{color:var(--ink);font-size:calc(15px*var(--u));font-weight:700}
+.rbe{text-align:center;color:var(--mute);padding:34px 14px;margin-top:12px;background:var(--card);border:1px dashed var(--line);border-radius:12px}
+.rbp{display:block;width:100%;max-height:26vh;object-fit:contain;border-radius:10px;border:1px solid var(--line);background:var(--bg);margin-bottom:10px}
+.rbk{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid var(--line)}
+.rbk span{color:var(--mute)}.rbk b{text-align:right;font-weight:600;min-width:0;overflow-wrap:anywhere}
+.fl{display:block;color:var(--mute);font-size:calc(11.5px*var(--u));font-weight:600;margin:0 0 5px 2px}
+#sheet textarea{width:100%;border:1px solid var(--line);background:var(--bg);color:inherit;font:inherit;border-radius:9px;padding:8px 10px;min-height:62px;margin-bottom:10px;resize:none}
+.btn.rbs{justify-content:space-between;margin-bottom:10px}
+.bkl{max-height:42vh;overflow:auto;margin-bottom:10px}
+.bkl button{display:block;width:100%;text-align:left;min-height:38px;padding:0 10px;border:0;border-radius:8px;background:none;color:var(--ink);font-weight:500}
+.bkl button.on{background:var(--soft);color:var(--pri);font-weight:700}
 /* Tab Settings: tanggal, bulan, tahun */
 .cfg{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 0;margin-top:8px}
 .cfg label{padding:0 8px;text-align:center;font-size:calc(10.5px*var(--u));color:var(--mute);font-weight:600;display:flex;flex-direction:column;gap:4px;text-transform:uppercase;letter-spacing:.3px}
@@ -261,6 +284,7 @@ KITCHEN:'<path d="M7 20v-5a4 4 0 0 1-1-7.7A4 4 0 0 1 12 5a4 4 0 0 1 6 2.3A4 4 0 
 up:'<path d="M12 16V4M7 9l5-5 5 5M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/>',
 xls:'<path d="M6 3h8l4 4v13a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM14 3v4h4M9.5 12l5 5M14.5 12l-5 5"/>',
 warn:'<path d="M12 4 2.8 19.5h18.4zM12 10v4.5M12 17.2v.1"/>',
+rcp:'<path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6"/>',snd:'<path d="M21 3 10 14M21 3l-6.5 18-3.5-8-8-3.5z"/>',
 pdf:'<path d="M6 3h8l4 4v13a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM14 3v4h4M8.5 13h7M8.5 16.5h5"/>'};
 /* Helper ikon dan logo bola biliar */
 const ico=(n,s=20)=>`<svg width="${Math.round(s*.7)}" height="${Math.round(s*.7)}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${I[n]}</svg>`;
@@ -614,7 +638,7 @@ const PR=[['adm','Administrator'],['gl','Jadwal Global'],['all','Semua Sheet']];
 const prAll=()=>`<div class="pv pi" style="padding:14px 14px 4px"><div class="kh">Semua Sheet</div><p class="sub" style="margin:8px 0 10px;line-height:1.5">Satu file Excel (<b>jadwal_kerja.xlsx</b>) berisi 3 Sheet: <b>Config</b>, <b>Administrator</b>, dan <b>Jadwal Global</b>. Rumus dan Dropdown Shift tetap ada, jadi bisa diedit di komputer.</p></div>`;
 function prBody(){const all=S.pr=='all';return`<div class="seg" style="margin-top:14px">${PR.map(([k,l])=>`<button class="${S.pr==k?'on':''}" onclick="go('config',{pr:'${k}'})">${l}</button>`).join('')}</div>${all?prAll():xv(S.pr,'pv')}<div class="ab"><button class="btn" onclick="xls()">${ico('dl',20)}Download Excel</button>${all?'':`<button class="btn" onclick="png()">${ico('img',20)}Save PNG</button>`}</div>${all?'':`<div class="ab"><button class="btn" onclick="pdf()">${ico('pdf',20)}PDF - A4</button></div>`}`}
 /* Tab Settings, Administrator, Print Jadwal */
-const tabs=()=>`<div class="tb">${[['config','gear','Settings'],['admin','usr','Administrator'],['print','prn','Print Jadwal']].map(([k,i,l])=>`<button class="${S.tab==k?'on':''}" onclick="go('config',{tab:'${k}'})">${ico(i,19)}<span>${l}</span></button>`).join('')}</div>`;
+const tabs=()=>`<div class="tb">${[['config','gear','Settings'],['admin','usr','Admin'],['global','cal','Jadwal'],['print','prn','Print']].map(([k,i,l])=>`<button class="${S.tab==k?'on':''}" onclick="go('config',{tab:'${k}'})">${ico(i,19)}<span>${l}</span></button>`).join('')}</div>`;
 /* Judul seksi */
 const sh=(i,t,d)=>`<div class="sh"><i>${ico(i,26)}</i><div><b>${t}</b><span>${d}</span></div></div>`;
 
@@ -634,8 +658,9 @@ const V={
 /* Tab Ringkasan */
 home(){const a=days(),x=a[S.sel];return`<div class="rd"><div class="rd-h">${DAYL[x.d.getDay()]}, ${x.x} ${MONL[x.d.getMonth()]} ${x.d.getFullYear()}</div><div class="rd-s">${[0,1].map(g=>`<div class="rd-g">${a.slice(g*7,g*7+7).map((y,i)=>{const n=g*7+i;return`<button class="${n==S.sel?'on':''}${y.we?' we':''}" onclick="go('home',{sel:${n}})">${y.n}<b>${y.x}</b></button>`}).join('')}</div>`).join('')}</div></div>
 ${Object.keys(D).map(k=>`<section class="dc ${k}"><div class="dc-h"><i>${ico(k,19)}</i><b>${D[k].t}</b><span>${D[k].st.length} staff</span></div>${KS.map(c=>{const n=D[k].st.filter(p=>{const x=p.s[S.sel];return x==c||(c=='L'&&KA.includes(x))}).map(p=>esc(p.n));return`<div class="dc-r"><div class="dc-s"><i class="dot s${c}"></i><div><b>${SH[c][0]}</b>${c=='L'||!D[k].h[c]?'':`<small>${hh(D[k].h[c])}</small>`}</div></div><div class="dc-n">${n.join(', ')||'–'}</div><span class="slot">${n.length&&isLive(k,c,S.sel)?liveDot():''}</span><em class="dc-c">${n.length}</em></div>`}).join('')}</section>`).join('')}`},
-/* Tab Home: Settings, Administrator, Print Jadwal */
+/* Tab Home: Settings, Admin, Jadwal, Print */
 config(){let b;if(S.tab=='config')b=cfgBody();
+else if(S.tab=='global')b=xv('gl','g');
 else if(S.tab=='print')b=prBody();
 else b=`${hdA()}<div class="dvs">${Object.keys(D).map(k=>`<button class="dv ${k}" onclick="go('div',{div:'${k}',wk:0})"><i>${ico(k,34)}</i><span class="tx"><b>${esc(D[k].t)}</b><span class="av">${avs(k)}<em>${D[k].st.length} STAFF</em></span></span><em class="go">${ico('chev',22)}</em></button>`).join('')}</div>`;
 return`${periodFull()}${tabs()}${b}`},
@@ -645,12 +670,102 @@ div(){const k=S.div,t=D[k].t;return`${periodFull()}<div class="crumb"><a href="#
 ${xv('adm','pv',k)}
 <div class="ab cp"><button class="btn gn" onclick="staff(-1)">${ico('plus',20)}TAMBAH STAFF</button><button class="btn gy" onclick="rstAsk()">${ico('rst',20)}RESET JADWAL</button><button class="btn dg" onclick="delList()">${ico('minus',20)}HAPUS STAFF</button></div>
 <div class="ab cp g2" style="margin-top:8px"><button class="btn" onclick="genAsk()">${ico('dice',20)}GENERATE RANDOM SHIFT</button><button class="btn gy" onclick="genUndo()"${(UN[k]||[]).length?'':' disabled'}>${ico('undo',20)}UNDO GENERATE</button></div>`},
-/* Tab Jadwal Global */
-global(){return xv('gl','g')}};
+/* Tab Reimburse */
+reimburse(){return rbView()}};
+/* Halaman Reimburse: foto nota, daftar Belum Dikirim / Terkirim, dan antrian kirim ke WhatsApp */
+const BANK=[
+['Bank Nasional','BCA,BRI,BNI,MANDIRI,CIMB Niaga'],
+['E-Wallet','Gopay,OVO,Dana,DOKU,LinkAja'],
+['Bank Digital','Jago,SeaBank,Allo Bank,blu by BCA Digital']
+].map(([g,l])=>[g,l.split(',')]);
+const BANKS=BANK.flatMap(g=>g[1]);
+const RB={items:null,loaded:false,tab:'belum',bt:0,f:null,q:null,busy:false};
+const rbRp=n=>'Rp '+String(n).replace(/\B(?=(\d{3})+(?!\d))/g,'.');
+const rbTgl=s=>{const d=new Date(s+'T00:00');return d.getDate()+' '+MONL[d.getMonth()]+' '+d.getFullYear()};
+const rbHari=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const rbOrd=(a,b)=>a.tanggal.localeCompare(b.tanggal)||a.dibuat.localeCompare(b.dibuat);
+/* Panggil API reimburse; galat dari server dijadikan pesan */
+async function rbApi(url,method='GET',body){const r=await fetch(url,{method,headers:body?{'Content-Type':'application/json'}:{},body:body?JSON.stringify(body):undefined});let j={};try{j=await r.json()}catch(e){}if(!r.ok)throw new Error(j.error||'Gagal ('+r.status+')');return j}
+async function rbLoad(){RB.loaded=true;try{RB.items=(await rbApi('/api/reimburse')).items}catch(e){if(!RB.items)RB.items=[];toast('Daftar reimburse gagal dimuat',3000)}if(S.view=='reimburse')draw()}
+/* Tampilan halaman */
+function rbCard(x){const rek=[x.rekening,x.bank].filter(Boolean).map(esc).join(' ');
+return`<div class="rbc"><button type="button" class="rbm" onclick="rbDetail('${x.id}')"><img src="/api/reimburse/${x.id}/foto" alt="Foto nota" loading="lazy" onerror="this.outerHTML='<span class=nf></span>'"><span class="bd"><b>${rbRp(x.nominal)}</b><small>${rbTgl(x.tanggal)}${x.nama?' · '+esc(x.nama):''}</small>${rek?`<small>${rek}</small>`:''}${x.catatan?`<small>${esc(x.catatan)}</small>`:''}</span></button><button type="button" class="sd" aria-label="Kirim ke WhatsApp" onclick="rbSendOne('${x.id}')">${ico('snd',22)}</button></div>`}
+function rbView(){if(!RB.loaded)rbLoad();
+const L=RB.items||[],bl=L.filter(x=>!x.terkirim).sort(rbOrd),tk=L.filter(x=>x.terkirim).sort((a,b)=>(b.waktu_kirim||'').localeCompare(a.waktu_kirim||'')),sent=RB.tab=='kirim',cur=sent?tk:bl,tot=cur.reduce((s,x)=>s+x.nominal,0);
+return`<div class="hda"><h2>Reimburse</h2></div>
+<div class="seg"><button class="${sent?'':'on'}" onclick="RB.tab='belum';draw()">Belum Dikirim (${bl.length})</button><button class="${sent?'on':''}" onclick="RB.tab='kirim';draw()">Terkirim (${tk.length})</button></div>
+<div class="ab cp g2" style="margin-top:0"><button class="btn gn" onclick="rbForm(-1)">${ico('plus',20)}TAMBAH</button><button class="btn" onclick="rbSendAll()"${bl.length?'':' disabled'}>${ico('snd',20)}SEND${bl.length?' ('+bl.length+')':''}</button></div>
+${RB.items===null?'<div class="rbe">Memuat…</div>':cur.length?`<div class="rbt"><span>${cur.length} reimburse</span><b>${rbRp(tot)}</b></div><div class="rbl">${cur.map(rbCard).join('')}</div>`:`<div class="rbe">${'TIDAK ADA DATA.'}</div>`}`}
+/* Detail, ubah status, dan hapus */
+function rbDetail(id){const x=(RB.items||[]).find(i=>i.id==id);if(!x)return;
+const r=(l,v)=>v?`<div class="rbk"><span>${l}</span><b>${v}</b></div>`:'';
+open(`<h3 class="pt">Detail reimburse</h3><img class="rbp" src="/api/reimburse/${x.id}/foto" alt="Foto nota">${r('Tanggal',rbTgl(x.tanggal))}${r('Nominal',rbRp(x.nominal))}${r('Nama',esc(x.nama))}${r('Rekening',[x.rekening,x.bank].filter(Boolean).map(esc).join(' '))}${r('Catatan',esc(x.catatan))}${r('Status',x.terkirim?'Terkirim':'Belum dikirim')}
+<div class="ab"><button class="btn w" onclick="rbSendOne('${x.id}')">${ico('snd',18)}KIRIM KE WHATSAPP</button></div>
+<div class="ab g2"><button class="btn gy" onclick="rbForm('${x.id}')">${ico('pen',18)}UBAH</button><button class="btn gy" onclick="rbMark('${x.id}',${!x.terkirim})">${x.terkirim?'JADIKAN BELUM DIKIRIM':'TANDAI TERKIRIM'}</button></div>
+<div class="ab g2"><button class="btn dg" onclick="rbDelAsk('${x.id}')">${ico('minus',18)}HAPUS</button><button class="btn gy" onclick="closeSheet()">TUTUP</button></div>`)}
+async function rbMark(id,v){try{await rbApi('/api/reimburse/'+id+'/status','POST',{terkirim:v})}catch(e){toast(e.message,3000);return}close();await rbLoad();toast(v?'Ditandai terkirim':'Dikembalikan ke Belum Dikirim')}
+function rbDelAsk(id){const x=(RB.items||[]).find(i=>i.id==id);if(!x)return;
+open(`<h3 class="pt">Hapus reimburse?</h3><p class="sub">${rbRp(x.nominal)} · ${rbTgl(x.tanggal)}. Foto nota ikut terhapus dan tidak bisa dikembalikan.</p><div class="ab g2"><button class="btn dg" onclick="rbDel('${x.id}')">Hapus</button><button class="btn" onclick="closeSheet()">Batal</button></div>`)}
+async function rbDel(id){try{await rbApi('/api/reimburse/'+id+'/hapus','POST')}catch(e){toast(e.message,3000);return}close();await rbLoad();toast('Reimburse dihapus')}
+/* Form tambah dan ubah */
+const rbFmt=v=>String(v||'').replace(/\D/g,'').slice(0,12).replace(/\B(?=(\d{3})+(?!\d))/g,'.');
+function rbNom(el){el.value=rbFmt(el.value)}
+function rbForm(id){const x=id==-1?null:(RB.items||[]).find(i=>i.id==id);if(id!=-1&&!x)return;
+RB.f={id:x?x.id:null,foto:null,tanggal:x?x.tanggal:rbHari(),nominal:x?String(x.nominal):'',nama:x?x.nama:'',rekening:x?x.rekening:'',bank:x?x.bank:'',catatan:x?x.catatan:''};rbFormDraw()}
+function rbSync(){const g=i=>$('#'+i);if(!g('rbt'))return;Object.assign(RB.f,{tanggal:g('rbt').value,nominal:g('rbn').value.replace(/\D/g,''),nama:g('rba').value,rekening:g('rbr').value,catatan:g('rbc').value})}
+function rbFormDraw(){const f=RB.f,src=f.foto||(f.id?'/api/reimburse/'+f.id+'/foto':'');
+open(`<h3 class="pt">${f.id?'Ubah reimburse':'Tambah reimburse'}</h3>${src?`<img class="rbp" src="${src}" alt="Foto nota">`:''}<button type="button" class="btn gy w" onclick="$('#rbf').click()">${ico('img',18)}${src?'Ganti foto nota':'Pilih foto nota dari galeri'}</button><input type="file" id="rbf" class="imp-f" accept="image/*" onchange="rbPick(this)">
+<label class="fl" for="rbt" style="margin-top:12px">Tanggal</label><input type="date" id="rbt" value="${f.tanggal}">
+<label class="fl" for="rbn">Nominal (Rp)</label><input id="rbn" inputmode="numeric" autocomplete="off" placeholder="0" value="${rbFmt(f.nominal)}" oninput="rbNom(this)">
+<label class="fl" for="rba">Nama (opsional)</label><input id="rba" maxlength="60" autocomplete="off" placeholder="Nama pemilik uang atau penerima" value="${esc(f.nama)}">
+<label class="fl" for="rbr">Rekening (opsional)</label><input id="rbr" inputmode="numeric" maxlength="30" autocomplete="off" placeholder="Nomor rekening atau e-wallet" value="${esc(f.rekening)}">
+<button type="button" class="btn gy w rbs" onclick="rbSync();rbBank()"><span>${f.bank?esc(f.bank):'Pilih bank atau e-wallet'}</span>${ico('chev',20)}</button>
+<label class="fl" for="rbc">Catatan (opsional)</label><textarea id="rbc" maxlength="300" placeholder="Keperluan pembelian, dll">${esc(f.catatan)}</textarea>
+<div class="ab g2"><button class="btn" onclick="rbSave()">Simpan</button><button class="btn gy" onclick="closeSheet()">Batal</button></div>`)}
+/* Ambil foto dari galeri, kecilkan, simpan sementara di form */
+function rbShrink(file){return new Promise((ok,no)=>{const u=URL.createObjectURL(file),im=new Image();
+im.onload=()=>{const w=im.naturalWidth,h=im.naturalHeight;if(!w||!h){URL.revokeObjectURL(u);return no()}const k=Math.min(1,1600/Math.max(w,h)),c=document.createElement('canvas');c.width=Math.round(w*k);c.height=Math.round(h*k);const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);ok(c.toDataURL('image/jpeg',.82))};
+im.onerror=()=>{URL.revokeObjectURL(u);no()};im.src=u})}
+async function rbPick(inp){const file=inp.files&&inp.files[0];if(!file)return;rbSync();
+try{RB.f.foto=await rbShrink(file)}catch(e){toast('Foto tidak bisa dibaca. Pilih foto JPG atau PNG.',3000);return}rbFormDraw()}
+async function rbSave(){rbSync();const f=RB.f;
+if(!f.id&&!f.foto)return toast('Pilih foto nota dulu');
+if(!f.tanggal)return toast('Isi tanggal dulu');
+if(!(+f.nominal>0))return toast('Isi nominal dulu');
+if(RB.busy)return;RB.busy=true;
+const body={tanggal:f.tanggal,nominal:f.nominal,nama:f.nama,rekening:f.rekening,bank:f.bank,catatan:f.catatan};if(f.foto)body.foto=f.foto;
+try{await rbApi(f.id?'/api/reimburse/'+f.id:'/api/reimburse',f.id?'PUT':'POST',body)}catch(e){RB.busy=false;toast(e.message,3000);return}
+RB.busy=false;close();await rbLoad();toast(f.id?'Reimburse diubah':'Reimburse disimpan')}
+/* Pilih rekening bank: tab kategori Bank Nasional, E-Wallet, Bank Digital */
+const rbBankW=()=>`<div class="seg">${BANK.map(([g],i)=>`<button type="button" class="${i==RB.bt?'on':''}" onclick="rbBankT(${i})">${g}</button>`).join('')}</div><div class="bkl">${BANK[RB.bt][1].map(n=>`<button type="button" class="${n==RB.f.bank?'on':''}" onclick="rbSetBank(${BANKS.indexOf(n)})">${esc(n)}</button>`).join('')}</div>`;
+function rbBankT(i){RB.bt=i;$('#bkw').innerHTML=rbBankW()}
+function rbBank(){const k=BANK.findIndex(g=>g[1].includes(RB.f.bank));RB.bt=k<0?0:k;
+open(`<h3 class="pt">Rekening bank</h3><div id="bkw">${rbBankW()}</div><div class="ab g2"><button class="btn gy" onclick="rbFormDraw()">Kembali</button>${RB.f.bank?'<button class="btn dg" onclick="rbSetBank(-1)">Kosongkan</button>':''}</div>`)}
+function rbSetBank(i){RB.f.bank=i>=0?BANKS[i]:'';rbFormDraw()}
+/* Antrian kirim: satu reimburse (foto + teks) per putaran WhatsApp */
+/* Buka tautan di tab baru lewat anchor: open() di halaman ini adalah fungsi popup bawah milik aplikasi */
+function rbWeb(u){const a=document.createElement('a');a.href=u;a.target='_blank';a.rel='noopener';document.body.appendChild(a);a.click();a.remove()}
+function rbSendAll(){const ids=(RB.items||[]).filter(x=>!x.terkirim).sort(rbOrd).map(x=>x.id);if(!ids.length)return;RB.q={ids,i:0,ok:0,skip:0};rbStep()}
+function rbSendOne(id){RB.q={ids:[id],i:0,ok:0,skip:0,one:true};rbStep()}
+function rbQSheet(x,note){const q=RB.q,n=q.ids.length,last=q.i>=n-1;
+open(`<h3 class="pt">${q.one?'Kirim reimburse':'Kirim '+(q.i+1)+' dari '+n}</h3>
+<div class="rbc"><div class="rbm"><img src="/api/reimburse/${x.id}/foto" alt="Foto nota"><span class="bd"><b>${rbRp(x.nominal)}</b><small>${rbTgl(x.tanggal)}${x.nama?' · '+esc(x.nama):''}</small></span></div></div>
+<p class="sub">${note||'Di WhatsApp, pilih chat tujuan lalu tekan kirim. Setelah itu kembali ke aplikasi ini.'}</p>
+<div class="ab"><button class="btn w" onclick="rbNext(true)">${q.one?'SUDAH TERKIRIM':last?'TERKIRIM, SELESAI':'TERKIRIM, LANJUT'}</button></div>
+<div class="ab g2"><button class="btn gy" onclick="rbStep()">BUKA ULANG</button>${q.one?'':'<button class="btn gy" onclick="rbNext(false)">LEWATI</button>'}<button class="btn dg" onclick="rbStop()">${q.one?'BATAL':'BERHENTI'}</button></div>`)}
+async function rbStep(){const q=RB.q;if(!q)return;const x=(RB.items||[]).find(i=>i.id==q.ids[q.i]);if(!x){q.i++;return q.i<q.ids.length?rbStep():rbDone()}
+rbQSheet(x);
+try{const r=await rbApi('/api/reimburse/'+x.id+'/kirim','POST');if(!r.shared){rbWeb('https://wa.me/?text='+encodeURIComponent(r.text));rbQSheet(x,'Di luar Android hanya teks yang dibuka (foto tidak ikut). Setelah mengirim, tekan tombol di bawah.')}}
+catch(e){rbQSheet(x,e.message)}}
+async function rbNext(sent){const q=RB.q;if(!q)return;
+if(sent){try{await rbApi('/api/reimburse/'+q.ids[q.i]+'/status','POST',{terkirim:true});q.ok++}catch(e){toast(e.message,3000);return}}else q.skip++;
+q.i++;if(q.i<q.ids.length)return rbStep();rbDone()}
+async function rbDone(){const q=RB.q;RB.q=null;close();await rbLoad();toast(q.ok+' reimburse terkirim'+(q.skip?', '+q.skip+' dilewati':''),3200)}
+async function rbStop(){const q=RB.q;RB.q=null;close();await rbLoad();if(q&&!q.one)toast(q.ok?q.ok+' terkirim, sisanya tetap di Belum Dikirim':'Pengiriman dihentikan',3200)}
 /* Gambar halaman dan nav bawah */
 let _lv='',_sig='';
-function draw(){if(S.view=='home'&&_lv!='home')S.sel=todayIdx();_lv=S.view;_sig=liveSig();$('#main').innerHTML=V[S.view]();const q=$('.rd-s');if(q)q.scrollLeft=Math.floor(S.sel/7)*q.clientWidth;const cur=S.view=='home'?'home':S.view=='global'?'global':'config';
-$('#nav').innerHTML=[['home','sum','Ringkasan'],['config','home','Home'],['global','cal','Jadwal Global']].map(([k,i,l])=>`<button class="${k==cur?'on':''}" onclick="go('${k}')">${ico(i,26)}${l}</button>`).join('');lock()}
+function draw(){if(S.view=='home'&&_lv!='home')S.sel=todayIdx();_lv=S.view;_sig=liveSig();$('#main').innerHTML=V[S.view]();const q=$('.rd-s');if(q)q.scrollLeft=Math.floor(S.sel/7)*q.clientWidth;const cur=S.view=='home'?'home':S.view=='reimburse'?'reimburse':'config';
+$('#nav').innerHTML=[['home','sum','Ringkasan'],['config','home','Home'],['reimburse','rcp','Reimburse']].map(([k,i,l])=>`<button class="${k==cur?'on':''}" onclick="go('${k}')">${ico(i,26)}${l}</button>`).join('');lock()}
 /* Garis tabel tipis sesuai layar */
 function bw(){const d=devicePixelRatio||1,p=n=>((n+.01)/d).toFixed(3)+'px',r=document.documentElement.style;r.setProperty('--tn',p(1));r.setProperty('--md',p(2))}
 bw();addEventListener('resize',bw);

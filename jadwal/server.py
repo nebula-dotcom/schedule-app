@@ -9,7 +9,7 @@ import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
 
-from . import droid
+from . import droid, reimburse
 from . import settings as cfg
 from .schedule import Schedule, ScheduleError
 
@@ -19,8 +19,10 @@ SHEETS = {"adm": "admin", "gl": "global"}
 ALL_NAME = "jadwal_kerja"
 EXPORT_LABELS = {"png": "Save PNG", "pdf": "PDF - A4"}
 MAX_BODY = 512 * 1024
+MAX_BODY_FOTO = 8 * 1024 * 1024
 PAGES = {"/": "loading.html", "/app": "index.html"}
 EXPORT_PATH = re.compile(r"^/api/export/([^/]+)$")
+REIMBURSE_PATH = re.compile(r"^/api/reimburse(?:/([A-Za-z0-9_-]{1,40})(?:/(foto|hapus|status|kirim))?)?$")
 
 
 # Tema tersimpan; bawaan gelap
@@ -61,12 +63,12 @@ class Handler(BaseHTTPRequestHandler):
                    "application/json; charset=utf-8")
 
     # Baca isi JSON dari request
-    def _read_json(self):
+    def _read_json(self, limit: int = MAX_BODY):
         try:
             size = int(self.headers.get("Content-Length") or 0)
         except ValueError:
             raise HttpError(400, "Permintaan tidak valid.")
-        if size > MAX_BODY:
+        if size > limit:
             self.rfile.read(min(size, 8 * 1024 * 1024))
             raise HttpError(413, "File terlalu besar.")
         raw = self.rfile.read(size) if size else b""
@@ -93,6 +95,8 @@ class Handler(BaseHTTPRequestHandler):
             self._json({"error": err.message}, err.status)
         except ScheduleError as err:
             self._json({"error": str(err)}, 422)
+        except reimburse.ReimburseError as err:
+            self._json({"error": err.message}, err.status)
         except (BrokenPipeError, ConnectionResetError):
             pass
         except Exception as err:
@@ -128,6 +132,9 @@ class Handler(BaseHTTPRequestHandler):
             return self._exit()
         if path == "/api/import" and method == "POST":
             return self._import()
+        rb = REIMBURSE_PATH.match(path)
+        if rb:
+            return self._reimburse(method, rb.group(1), rb.group(2))
         known = path in PAGES or path in ("/favicon.ico", "/api/state", "/api/exit", "/api/import") or match
         raise HttpError(405 if known else 404, "Metode tidak diizinkan." if known else "Tidak ditemukan.")
 
@@ -178,6 +185,42 @@ class Handler(BaseHTTPRequestHandler):
             droid.save_to_downloads(name, data, mime)
             return self._json({"saved": name, "folder": "Download"})
         self._send(200, data, mime, {"Content-Disposition": f'attachment; filename="{name}"'})
+
+    # Rute /api/reimburse: daftar, tambah, ubah, hapus, foto, status, dan kirim ke WhatsApp
+    def _reimburse(self, method: str, item_id: str | None, aksi: str | None):
+        if item_id is None:
+            if method == "GET":
+                return self._json({"items": reimburse.daftar()})
+            if method == "POST":
+                return self._json(reimburse.tambah(self._read_json(MAX_BODY_FOTO)), 201)
+        elif aksi is None and method == "PUT":
+            return self._json(reimburse.ubah(item_id, self._read_json(MAX_BODY_FOTO)))
+        elif aksi == "foto" and method == "GET":
+            return self._send(200, reimburse.foto(item_id), "image/jpeg")
+        elif aksi == "hapus" and method == "POST":
+            reimburse.hapus(item_id)
+            return self._json({"ok": True})
+        elif aksi == "status" and method == "POST":
+            body = self._read_json()
+            if not isinstance(body, dict) or not isinstance(body.get("terkirim"), bool):
+                raise HttpError(400, "Permintaan tidak valid.")
+            return self._json(reimburse.tandai(item_id, body["terkirim"]))
+        elif aksi == "kirim" and method == "POST":
+            return self._kirim_reimburse(item_id)
+        raise HttpError(405, "Metode tidak diizinkan.")
+
+    # Buka WhatsApp dengan foto nota dan teks (di luar Android, kembalikan teksnya saja)
+    def _kirim_reimburse(self, item_id: str):
+        item = reimburse.cari(item_id)
+        teks = reimburse.pesan(item)
+        if not droid.ON_ANDROID:
+            return self._json({"ok": True, "shared": False, "text": teks})
+        data = reimburse.foto(item_id)
+        try:
+            app = droid.share_whatsapp(f"reimburse_{item_id}.jpg", data, "image/jpeg", teks)
+        except Exception as err:
+            raise HttpError(500, f"WhatsApp tidak bisa dibuka: {err}")
+        self._json({"ok": True, "shared": True, "app": app})
 
     # Rute POST /api/exit
     def _exit(self):

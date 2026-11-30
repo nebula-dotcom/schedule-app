@@ -275,6 +275,7 @@ FILE_JAVA = """ @L@.setWebChromeClient(new android.webkit.WebChromeClient() {
             @Override
             public boolean onShowFileChooser(android.webkit.WebView __w, android.webkit.ValueCallback<android.net.Uri[]> __cb,
                                              android.webkit.WebChromeClient.FileChooserParams __p) {
+              org.jadwal.FilePickActivity.setTipe(__p.getAcceptTypes());
               return org.jadwal.FilePickActivity.start(__w.getContext(), __cb);
             }
           }); """ + FILE_TANDA
@@ -294,6 +295,15 @@ import android.webkit.WebChromeClient;
 public class FilePickActivity extends Activity {
     private static final int REQ = 7711;
     private static ValueCallback<Uri[]> sCallback;
+    private static String sTipe = "*/*";
+
+    // Pakai jenis file dari halaman hanya untuk foto (image/*); selain itu semua jenis file
+    public static void setTipe(String[] jenis) {
+        sTipe = "*/*";
+        if (jenis != null && jenis.length > 0 && jenis[0] != null && jenis[0].startsWith("image/")) {
+            sTipe = jenis[0];
+        }
+    }
 
     // Mulai pemilih file
     public static boolean start(Context ctx, ValueCallback<Uri[]> cb) {
@@ -328,7 +338,7 @@ public class FilePickActivity extends Activity {
         try {
             Intent pick = new Intent(Intent.ACTION_GET_CONTENT);
             pick.addCategory(Intent.CATEGORY_OPENABLE);
-            pick.setType("*/*");
+            pick.setType(sTipe);
             startActivityForResult(pick, REQ);
         } catch (Exception e) {
             deliver(null);

@@ -155,6 +155,83 @@ def _save_to_downloads(name: str, data: bytes, mime: str) -> None:
         out.close()
 
 
+# Paket WhatsApp yang dicoba berurutan: WhatsApp biasa, lalu WhatsApp Business
+WHATSAPP_PAKET = ("com.whatsapp", "com.whatsapp.w4b")
+FOLDER_FOTO = "Pictures/Reimburse"
+
+
+# Kirim foto dan teks ke WhatsApp lewat menu bagikan Android
+def share_whatsapp(name: str, data: bytes, mime: str, text: str) -> str:
+    return run_on_main(_share_whatsapp, name, data, mime, text)
+
+
+# Simpan foto ke MediaStore agar WhatsApp bisa membacanya (tanpa izin tambahan); salinan lama dengan nama sama diganti
+def _uri_foto(name: str, data: bytes, mime: str):
+    from jnius import autoclass
+    ContentValues = autoclass("android.content.ContentValues")
+    Columns = autoclass("android.provider.MediaStore$MediaColumns")
+    Gambar = autoclass("android.provider.MediaStore$Images$Media")
+    ContentUris = autoclass("android.content.ContentUris")
+
+    resolver = _activity().getContentResolver()
+    try:
+        cursor = resolver.query(Gambar.EXTERNAL_CONTENT_URI, ["_id"], "_display_name=? AND relative_path=?",
+                                [name, FOLDER_FOTO + "/"], None)
+        if cursor is not None:
+            try:
+                while cursor.moveToNext():
+                    resolver.delete(ContentUris.withAppendedId(Gambar.EXTERNAL_CONTENT_URI, cursor.getLong(0)),
+                                    None, None)
+            finally:
+                cursor.close()
+    except Exception:
+        pass
+    values = ContentValues()
+    values.put(Columns.DISPLAY_NAME, name)
+    values.put(Columns.MIME_TYPE, mime)
+    values.put(Columns.RELATIVE_PATH, FOLDER_FOTO)
+    uri = resolver.insert(Gambar.EXTERNAL_CONTENT_URI, values)
+    if uri is None:
+        raise OSError("Android menolak menyiapkan foto untuk dikirim.")
+    out = resolver.openOutputStream(uri)
+    try:
+        out.write(data)
+        out.flush()
+    finally:
+        out.close()
+    return uri
+
+
+# Buka WhatsApp dengan foto dan teks; kalau tidak ada, tampilkan pilihan aplikasi bagikan
+def _share_whatsapp(name: str, data: bytes, mime: str, text: str) -> str:
+    from jnius import autoclass, cast
+    if autoclass("android.os.Build$VERSION").SDK_INT < 29:
+        raise OSError("Kirim ke WhatsApp butuh Android 10 atau lebih baru.")
+    Intent = autoclass("android.content.Intent")
+    uri = _uri_foto(name, data, mime)
+    activity = _activity()
+
+    def buat():
+        niat = Intent(Intent.ACTION_SEND)
+        niat.setType(mime)
+        niat.putExtra(Intent.EXTRA_STREAM, cast("android.os.Parcelable", uri))
+        niat.putExtra(Intent.EXTRA_TEXT, text)
+        niat.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        return niat
+
+    for paket in WHATSAPP_PAKET:
+        niat = buat()
+        niat.setPackage(paket)
+        try:
+            activity.startActivity(niat)
+            return paket
+        except Exception:
+            continue
+    String = autoclass("java.lang.String")
+    activity.startActivity(Intent.createChooser(buat(), cast("java.lang.CharSequence", String("Kirim lewat"))))
+    return "chooser"
+
+
 # Keluar aplikasi
 def exit_app(delay: float = 0.3) -> None:
     def work():

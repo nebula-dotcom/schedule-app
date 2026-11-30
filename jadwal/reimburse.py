@@ -1,0 +1,249 @@
+from __future__ import annotations
+
+import base64
+import binascii
+import io
+import json
+import os
+import re
+import tempfile
+import threading
+import time
+import uuid
+from datetime import date, datetime
+from pathlib import Path
+
+from . import settings as cfg
+
+# Batas isian dan ukuran foto
+MAX_NOMINAL = 999_999_999_999
+MAX_SISI_FOTO = 1600
+MUTU_FOTO = 85
+BULAN = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober",
+         "November", "Desember"]
+ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,40}$")
+KUNCI_TEKS = {"nama": 60, "rekening": 30, "bank": 40, "catatan": 300}
+_kunci = threading.RLock()
+
+
+# Galat isian reimburse (pesan ditampilkan ke pengguna)
+class ReimburseError(Exception):
+    def __init__(self, status: int, message: str):
+        super().__init__(message)
+        self.status, self.message = status, message
+
+
+# Lokasi data reimburse
+def folder() -> Path:
+    return cfg.DATA_DIR / "reimburse"
+
+
+def berkas_daftar() -> Path:
+    return folder() / "reimburse.json"
+
+
+def berkas_foto(item_id: str) -> Path:
+    if not ID_RE.match(item_id):
+        raise ReimburseError(404, "Reimburse tidak ditemukan.")
+    return folder() / "foto" / f"{item_id}.jpg"
+
+
+# Baca dan tulis daftar (tulis lewat berkas sementara supaya tidak rusak)
+def _muat() -> list[dict]:
+    try:
+        data = json.loads(berkas_daftar().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    return [x for x in data if isinstance(x, dict) and ID_RE.match(str(x.get("id", "")))] if isinstance(data, list) else []
+
+
+def _simpan(daftar: list[dict]) -> None:
+    folder().mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=folder(), suffix=".tmp")
+    with os.fdopen(fd, "w", encoding="utf-8") as fh:
+        json.dump(daftar, fh, ensure_ascii=False, indent=1)
+    os.replace(tmp, berkas_daftar())
+
+
+# Bersihkan teks: tanpa baris baru dan tanpa tanda tebal WhatsApp (*)
+def bersih(teks, batas: int, satu_baris: bool = True) -> str:
+    teks = "" if teks is None else str(teks)
+    teks = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", "", teks)
+    if satu_baris:
+        teks = re.sub(r"\s+", " ", teks).replace("*", "")
+    return teks.strip()[:batas]
+
+
+# Periksa isian form; foto dicek terpisah
+def periksa(data, baru: bool) -> dict:
+    if not isinstance(data, dict):
+        raise ReimburseError(400, "Permintaan tidak valid.")
+    try:
+        tanggal = date.fromisoformat(str(data.get("tanggal", "")))
+    except ValueError:
+        raise ReimburseError(422, "Tanggal tidak valid.")
+    try:
+        nominal = int(str(data.get("nominal", "")).replace(".", "").replace(",", "").strip())
+    except ValueError:
+        raise ReimburseError(422, "Nominal harus berupa angka.")
+    if not 0 < nominal <= MAX_NOMINAL:
+        raise ReimburseError(422, "Nominal harus lebih dari 0.")
+    rekening = re.sub(r"[^0-9 \-]", "", bersih(data.get("rekening"), 60))[: KUNCI_TEKS["rekening"]].strip()
+    return {
+        "tanggal": tanggal.isoformat(),
+        "nominal": nominal,
+        "nama": bersih(data.get("nama"), KUNCI_TEKS["nama"]),
+        "rekening": rekening,
+        "bank": bersih(data.get("bank"), KUNCI_TEKS["bank"]),
+        "catatan": bersih(data.get("catatan"), KUNCI_TEKS["catatan"], satu_baris=False),
+    }
+
+
+# Ubah foto kiriman (data URL atau base64) jadi JPEG ringan
+def siapkan_foto(isi) -> bytes:
+    if not isinstance(isi, str) or not isi:
+        raise ReimburseError(422, "Foto nota wajib dipilih.")
+    if isi.startswith("data:"):
+        isi = isi.split(",", 1)[-1]
+    try:
+        mentah = base64.b64decode(isi, validate=False)
+    except (binascii.Error, ValueError):
+        raise ReimburseError(422, "Foto tidak bisa dibaca.")
+    from PIL import Image, ImageOps, UnidentifiedImageError
+
+    try:
+        gambar = Image.open(io.BytesIO(mentah))
+        gambar = ImageOps.exif_transpose(gambar)
+        gambar.load()
+    except (UnidentifiedImageError, OSError, ValueError, SyntaxError):
+        raise ReimburseError(422, "Foto tidak bisa dibaca. Pilih foto JPG atau PNG.")
+    gambar.thumbnail((MAX_SISI_FOTO, MAX_SISI_FOTO))
+    if gambar.mode in ("RGBA", "LA", "P"):
+        latar = Image.new("RGB", gambar.size, "white")
+        gambar = gambar.convert("RGBA")
+        latar.paste(gambar, mask=gambar.split()[-1])
+        gambar = latar
+    else:
+        gambar = gambar.convert("RGB")
+    out = io.BytesIO()
+    gambar.save(out, "JPEG", quality=MUTU_FOTO, optimize=True)
+    return out.getvalue()
+
+
+def _tulis_foto(item_id: str, jpeg: bytes) -> None:
+    jalur = berkas_foto(item_id)
+    jalur.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=jalur.parent, suffix=".tmp")
+    with os.fdopen(fd, "wb") as fh:
+        fh.write(jpeg)
+    os.replace(tmp, jalur)
+
+
+# Bentuk yang dikirim ke halaman (tanpa jalur berkas)
+def publik(item: dict) -> dict:
+    return {k: item.get(k) for k in ("id", "dibuat", "tanggal", "nominal", "nama", "rekening", "bank", "catatan",
+                                     "terkirim", "waktu_kirim")}
+
+
+# Daftar reimburse; yang foto-nya hilang tetap ditampilkan
+def daftar() -> list[dict]:
+    with _kunci:
+        return [publik(x) for x in _muat()]
+
+
+def cari(item_id: str) -> dict:
+    with _kunci:
+        for item in _muat():
+            if item["id"] == item_id:
+                return item
+    raise ReimburseError(404, "Reimburse tidak ditemukan.")
+
+
+# Tambah reimburse baru
+def tambah(data) -> dict:
+    isian = periksa(data, True)
+    jpeg = siapkan_foto(data.get("foto"))
+    with _kunci:
+        item_id = time.strftime("%Y%m%d%H%M%S") + "-" + uuid.uuid4().hex[:6]
+        _tulis_foto(item_id, jpeg)
+        item = {"id": item_id, "dibuat": datetime.now().isoformat(timespec="seconds"), **isian,
+                "terkirim": False, "waktu_kirim": None}
+        semua = _muat()
+        semua.append(item)
+        _simpan(semua)
+    return publik(item)
+
+
+# Ubah reimburse; foto hanya diganti kalau dikirim lagi
+def ubah(item_id: str, data) -> dict:
+    isian = periksa(data, False)
+    jpeg = siapkan_foto(data.get("foto")) if data.get("foto") else None
+    with _kunci:
+        semua = _muat()
+        for item in semua:
+            if item["id"] == item_id:
+                item.update(isian)
+                if jpeg:
+                    _tulis_foto(item_id, jpeg)
+                _simpan(semua)
+                return publik(item)
+    raise ReimburseError(404, "Reimburse tidak ditemukan.")
+
+
+# Tandai sudah atau belum terkirim
+def tandai(item_id: str, terkirim: bool) -> dict:
+    with _kunci:
+        semua = _muat()
+        for item in semua:
+            if item["id"] == item_id:
+                item["terkirim"] = bool(terkirim)
+                item["waktu_kirim"] = datetime.now().isoformat(timespec="seconds") if terkirim else None
+                _simpan(semua)
+                return publik(item)
+    raise ReimburseError(404, "Reimburse tidak ditemukan.")
+
+
+# Hapus reimburse beserta fotonya
+def hapus(item_id: str) -> None:
+    with _kunci:
+        semua = _muat()
+        sisa = [x for x in semua if x["id"] != item_id]
+        if len(sisa) == len(semua):
+            raise ReimburseError(404, "Reimburse tidak ditemukan.")
+        _simpan(sisa)
+        try:
+            berkas_foto(item_id).unlink()
+        except OSError:
+            pass
+
+
+# Isi foto JPEG
+def foto(item_id: str) -> bytes:
+    cari(item_id)
+    try:
+        return berkas_foto(item_id).read_bytes()
+    except OSError:
+        raise ReimburseError(404, "Foto nota tidak ditemukan.")
+
+
+# Format tanggal dan rupiah gaya Indonesia
+def tanggal_id(iso: str) -> str:
+    d = date.fromisoformat(iso)
+    return f"{d.day} {BULAN[d.month - 1]} {d.year}"
+
+
+def rupiah(angka: int) -> str:
+    return "Rp " + f"{int(angka):,}".replace(",", ".")
+
+
+# Teks WhatsApp: Tanggal dan Nama dicetak tebal; baris kosong dilewati
+def pesan(item: dict) -> str:
+    baris = [f"Tanggal: *{tanggal_id(item['tanggal'])}*", f"Nominal: {rupiah(item['nominal'])}"]
+    if item.get("nama"):
+        baris.append(f"Nama: *{item['nama']}*")
+    rekening = " ".join(x for x in (item.get("rekening", ""), f"*{item['bank']}*" if item.get("bank") else "") if x)
+    if rekening:
+        baris.append(f"Rekening: {rekening}")
+    if item.get("catatan"):
+        baris.append(f"Catatan: {item['catatan']}")
+    return "\n".join(baris)

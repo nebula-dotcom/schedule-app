@@ -1,0 +1,325 @@
+import base64
+import http.client
+import io
+import json
+import sys
+import tempfile
+import threading
+import types
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from PIL import Image
+
+from jadwal import droid, reimburse, server
+from jadwal import settings as cfg
+
+
+# Foto uji dalam base64
+def foto_b64(ukuran=(3000, 2000), mode="RGB", fmt="JPEG"):
+    out = io.BytesIO()
+    Image.new(mode, ukuran, "white").save(out, fmt)
+    return base64.b64encode(out.getvalue()).decode()
+
+
+def isian(**lebih):
+    data = {"foto": foto_b64(), "tanggal": "2026-12-01", "nominal": "150.000", "nama": "Budi",
+            "rekening": "1234567890", "bank": "BCA", "catatan": ""}
+    data.update(lebih)
+    return data
+
+
+# Folder data sementara untuk setiap tes
+class DataSementara(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        patcher = mock.patch.object(cfg, "DATA_DIR", Path(self.tmp.name))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.addCleanup(self.tmp.cleanup)
+
+
+class IsianDanPesan(DataSementara):
+    def test_teks_whatsapp_sesuai_format(self):
+        item = reimburse.tambah(isian(catatan=""))
+        self.assertEqual(reimburse.pesan(item), "Tanggal: *1 Desember 2026*\nNominal: Rp 150.000\n"
+                                                "Nama: *Budi*\nRekening: 1234567890 *BCA*")
+
+    def test_baris_kosong_dilewati_dan_catatan_ditambah_kalau_ada(self):
+        item = reimburse.tambah(isian(nama="", rekening="", bank="", catatan="Beli gas"))
+        self.assertEqual(reimburse.pesan(item), "Tanggal: *1 Desember 2026*\nNominal: Rp 150.000\nCatatan: Beli gas")
+
+    def test_bank_tanpa_nomor_dan_nomor_tanpa_bank(self):
+        self.assertIn("Rekening: *DANA*", reimburse.pesan(reimburse.tambah(isian(rekening="", bank="DANA"))))
+        self.assertIn("Rekening: 123", reimburse.pesan(reimburse.tambah(isian(rekening="123", bank=""))))
+
+    def test_tanda_tebal_dan_baris_baru_dibersihkan_dari_nama(self):
+        item = reimburse.tambah(isian(nama="Bu *Ani*\nRina", bank="Ban*k"))
+        self.assertEqual(item["nama"], "Bu Ani Rina")
+        self.assertEqual(item["bank"], "Bank")
+
+    def test_nominal_dengan_titik_dan_batas(self):
+        self.assertEqual(reimburse.tambah(isian(nominal="1.250.000"))["nominal"], 1250000)
+        for salah in ("", "abc", "0", "-5", "1" * 15):
+            with self.assertRaises(reimburse.ReimburseError, msg=salah):
+                reimburse.tambah(isian(nominal=salah))
+
+    def test_tanggal_tidak_valid_ditolak(self):
+        for salah in ("", "01-12-2026", "2026-13-40"):
+            with self.assertRaises(reimburse.ReimburseError):
+                reimburse.tambah(isian(tanggal=salah))
+
+    def test_nomor_rekening_hanya_angka(self):
+        self.assertEqual(reimburse.tambah(isian(rekening="12-34 ab#56"))["rekening"], "12-34 56")
+
+    def test_rupiah_dan_tanggal(self):
+        self.assertEqual(reimburse.rupiah(1000000), "Rp 1.000.000")
+        self.assertEqual(reimburse.rupiah(500), "Rp 500")
+        self.assertEqual(reimburse.tanggal_id("2026-02-09"), "9 Februari 2026")
+
+
+class FotoNota(DataSementara):
+    def test_foto_besar_dikecilkan_jadi_jpeg(self):
+        item = reimburse.tambah(isian())
+        gambar = Image.open(io.BytesIO(reimburse.foto(item["id"])))
+        self.assertEqual(gambar.format, "JPEG")
+        self.assertLessEqual(max(gambar.size), reimburse.MAX_SISI_FOTO)
+
+    def test_png_transparan_dan_data_url_diterima(self):
+        data_url = "data:image/png;base64," + foto_b64((50, 40), "RGBA", "PNG")
+        item = reimburse.tambah(isian(foto=data_url))
+        self.assertEqual(Image.open(io.BytesIO(reimburse.foto(item["id"]))).format, "JPEG")
+
+    def test_foto_wajib_dan_harus_gambar(self):
+        for salah in (None, "", "bukan gambar", base64.b64encode(b"teks biasa").decode()):
+            with self.assertRaises(reimburse.ReimburseError):
+                reimburse.tambah(isian(foto=salah))
+        self.assertEqual(reimburse.daftar(), [])
+
+    def test_id_aneh_ditolak(self):
+        for salah in ("../state", "a/b", "", "x" * 41):
+            with self.assertRaises(reimburse.ReimburseError):
+                reimburse.berkas_foto(salah)
+
+
+class DaftarReimburse(DataSementara):
+    def test_tambah_ubah_tandai_hapus(self):
+        a = reimburse.tambah(isian())
+        self.assertFalse(a["terkirim"])
+        b = reimburse.ubah(a["id"], isian(foto=None, nominal="99000", nama="Rina"))
+        self.assertEqual((b["nominal"], b["nama"]), (99000, "Rina"))
+        self.assertTrue(reimburse.foto(a["id"]))                      # foto lama tetap kalau tidak diganti
+        c = reimburse.tandai(a["id"], True)
+        self.assertTrue(c["terkirim"] and c["waktu_kirim"])
+        d = reimburse.tandai(a["id"], False)
+        self.assertFalse(d["terkirim"] or d["waktu_kirim"])
+        reimburse.hapus(a["id"])
+        self.assertEqual(reimburse.daftar(), [])
+        self.assertFalse(list((cfg.DATA_DIR / "reimburse" / "foto").glob("*.jpg")))
+
+    def test_id_tidak_ada(self):
+        for fungsi in (lambda: reimburse.ubah("nope", isian()), lambda: reimburse.tandai("nope", True),
+                       lambda: reimburse.hapus("nope"), lambda: reimburse.foto("nope")):
+            with self.assertRaises(reimburse.ReimburseError) as ctx:
+                fungsi()
+            self.assertEqual(ctx.exception.status, 404)
+
+    def test_berkas_rusak_tidak_menjatuhkan_daftar(self):
+        (cfg.DATA_DIR / "reimburse").mkdir(parents=True)
+        reimburse.berkas_daftar().write_text("{rusak", encoding="utf-8")
+        self.assertEqual(reimburse.daftar(), [])
+        self.assertEqual(reimburse.daftar(), [])
+        reimburse.tambah(isian())
+        self.assertEqual(len(reimburse.daftar()), 1)
+
+    def test_data_tersimpan_antar_pemuatan(self):
+        a = reimburse.tambah(isian())
+        self.assertEqual([x["id"] for x in reimburse.daftar()], [a["id"]])
+
+
+# Server HTTP sungguhan di port acak
+class RuteReimburse(DataSementara):
+    def setUp(self):
+        super().setUp()
+        self.srv = server.make_server("127.0.0.1", 0)
+        threading.Thread(target=self.srv.serve_forever, daemon=True).start()
+        self.addCleanup(self.srv.server_close)
+        self.addCleanup(self.srv.shutdown)
+
+    def minta(self, metode, jalur, isi=None):
+        conn = http.client.HTTPConnection("127.0.0.1", self.srv.server_address[1], timeout=10)
+        corak = json.dumps(isi).encode() if isi is not None else None
+        conn.request(metode, jalur, body=corak, headers={"Content-Type": "application/json"} if corak else {})
+        resp = conn.getresponse()
+        data = resp.read()
+        conn.close()
+        return resp.status, resp.getheader("Content-Type"), data
+
+    def test_alur_lengkap_lewat_http(self):
+        status, _, data = self.minta("POST", "/api/reimburse", isian())
+        self.assertEqual(status, 201)
+        item = json.loads(data)
+        status, _, data = self.minta("GET", "/api/reimburse")
+        self.assertEqual([x["id"] for x in json.loads(data)["items"]], [item["id"]])
+        status, tipe, data = self.minta("GET", f"/api/reimburse/{item['id']}/foto")
+        self.assertEqual((status, tipe), (200, "image/jpeg"))
+        self.assertTrue(data.startswith(b"\xff\xd8"))
+        status, _, data = self.minta("PUT", f"/api/reimburse/{item['id']}", isian(foto=None, nominal="5000"))
+        self.assertEqual(json.loads(data)["nominal"], 5000)
+        status, _, data = self.minta("POST", f"/api/reimburse/{item['id']}/status", {"terkirim": True})
+        self.assertTrue(json.loads(data)["terkirim"])
+        status, _, _ = self.minta("POST", f"/api/reimburse/{item['id']}/hapus")
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(self.minta("GET", "/api/reimburse")[2])["items"], [])
+
+    def test_kirim_di_luar_android_mengembalikan_teks(self):
+        item = json.loads(self.minta("POST", "/api/reimburse", isian())[2])
+        status, _, data = self.minta("POST", f"/api/reimburse/{item['id']}/kirim")
+        hasil = json.loads(data)
+        self.assertEqual(status, 200)
+        self.assertFalse(hasil["shared"])
+        self.assertTrue(hasil["text"].startswith("Tanggal: *1 Desember 2026*"))
+
+    def test_kirim_di_android_memanggil_share_dengan_foto_dan_teks(self):
+        item = json.loads(self.minta("POST", "/api/reimburse", isian())[2])
+        with mock.patch.object(droid, "ON_ANDROID", True), \
+                mock.patch.object(droid, "share_whatsapp", return_value="com.whatsapp") as share:
+            status, _, data = self.minta("POST", f"/api/reimburse/{item['id']}/kirim")
+        self.assertEqual((status, json.loads(data)["app"]), (200, "com.whatsapp"))
+        nama, foto, mime, teks = share.call_args[0]
+        self.assertEqual((nama, mime), (f"reimburse_{item['id']}.jpg", "image/jpeg"))
+        self.assertTrue(foto.startswith(b"\xff\xd8"))
+        self.assertIn("Nominal: Rp 150.000", teks)
+
+    def test_galat_share_jadi_pesan_jelas(self):
+        item = json.loads(self.minta("POST", "/api/reimburse", isian())[2])
+        with mock.patch.object(droid, "ON_ANDROID", True), \
+                mock.patch.object(droid, "share_whatsapp", side_effect=OSError("tidak ada")):
+            status, _, data = self.minta("POST", f"/api/reimburse/{item['id']}/kirim")
+        self.assertEqual(status, 500)
+        self.assertIn("WhatsApp tidak bisa dibuka", json.loads(data)["error"])
+
+    def test_galat_umum(self):
+        self.assertEqual(self.minta("POST", "/api/reimburse", {"tanggal": "x"})[0], 422)
+        self.assertEqual(self.minta("POST", "/api/reimburse", None)[0], 400)
+        self.assertEqual(self.minta("GET", "/api/reimburse/nope/foto")[0], 404)
+        self.assertEqual(self.minta("DELETE", "/api/reimburse")[0], 501)
+        self.assertEqual(self.minta("PUT", "/api/reimburse")[0], 405)
+        self.assertEqual(self.minta("POST", "/api/reimburse/abc/status", {"terkirim": "ya"})[0], 400)
+        self.assertEqual(self.minta("GET", "/api/reimburse/..%2Fstate/foto")[0], 404)
+
+
+# jnius palsu untuk menguji urutan paket WhatsApp tanpa perangkat
+class FakeNiat:
+    dibuat = []
+
+    def __init__(self, aksi=None):
+        self.paket, self.extra = None, {}
+        FakeNiat.dibuat.append(self)
+
+    def setType(self, t): self.tipe = t
+    def putExtra(self, k, v): self.extra[k] = v
+    def addFlags(self, f): pass
+    def setPackage(self, p): self.paket = p
+
+
+class FakeIntent(FakeNiat):
+    ACTION_SEND, EXTRA_STREAM, EXTRA_TEXT, FLAG_GRANT_READ_URI_PERMISSION = "SEND", "STREAM", "TEXT", 1
+
+    @staticmethod
+    def createChooser(niat, judul):
+        niat.chooser = True
+        return niat
+
+
+class FakeActivity:
+    def __init__(self, tersedia):
+        self.tersedia, self.dibuka = tersedia, []
+
+    def startActivity(self, niat):
+        if getattr(niat, "chooser", False) or niat.paket in self.tersedia:
+            self.dibuka.append(niat)
+            return
+        raise RuntimeError("ActivityNotFoundException")
+
+
+class ShareWhatsapp(unittest.TestCase):
+    def jalankan(self, tersedia):
+        FakeNiat.dibuat.clear()
+        aktivitas = FakeActivity(tersedia)
+        kelas = {"android.content.Intent": FakeIntent, "android.os.Build$VERSION": types.SimpleNamespace(SDK_INT=33),
+                 "java.lang.String": lambda x: x}
+        jnius = types.SimpleNamespace(autoclass=lambda nama: kelas[nama], cast=lambda t, o: o)
+        with mock.patch.dict(sys.modules, {"jnius": jnius}), \
+                mock.patch.object(droid, "_activity", return_value=aktivitas), \
+                mock.patch.object(droid, "_uri_foto", return_value="content://foto/1"):
+            hasil = droid._share_whatsapp("n.jpg", b"x", "image/jpeg", "halo")
+        return hasil, aktivitas
+
+    def test_whatsapp_biasa_dicoba_dulu(self):
+        hasil, akt = self.jalankan({"com.whatsapp", "com.whatsapp.w4b"})
+        self.assertEqual(hasil, "com.whatsapp")
+        niat = akt.dibuka[0]
+        self.assertEqual((niat.extra["STREAM"], niat.extra["TEXT"], niat.tipe), ("content://foto/1", "halo", "image/jpeg"))
+
+    def test_pindah_ke_whatsapp_business_lalu_menu_bagikan(self):
+        self.assertEqual(self.jalankan({"com.whatsapp.w4b"})[0], "com.whatsapp.w4b")
+        hasil, akt = self.jalankan(set())
+        self.assertEqual(hasil, "chooser")
+        self.assertTrue(akt.dibuka[0].chooser)
+
+    def test_android_lama_ditolak(self):
+        kelas = {"android.os.Build$VERSION": types.SimpleNamespace(SDK_INT=28)}
+        jnius = types.SimpleNamespace(autoclass=lambda nama: kelas[nama], cast=lambda t, o: o)
+        with mock.patch.dict(sys.modules, {"jnius": jnius}), self.assertRaises(OSError):
+            droid._share_whatsapp("n.jpg", b"x", "image/jpeg", "halo")
+
+    def test_dititipkan_ke_thread_utama(self):
+        with mock.patch.object(droid, "run_on_main", return_value="com.whatsapp") as rm:
+            self.assertEqual(droid.share_whatsapp("n.jpg", b"x", "image/jpeg", "halo"), "com.whatsapp")
+        self.assertIs(rm.call_args[0][0], droid._share_whatsapp)
+
+
+class HalamanReimburse(unittest.TestCase):
+    def test_halaman_dan_pemilih_foto_terpasang(self):
+        html = (cfg.WEB_DIR / "index.html").read_text(encoding="utf-8")
+        self.assertIn("reimburse(){return rbView()}", html)
+        self.assertIn("['reimburse','rcp','Reimburse']", html)
+        self.assertIn('accept="image/*"', html)
+        self.assertTrue("window.open" not in html)      # open() di halaman adalah popup bawah milik aplikasi
+
+    def test_nav_bawah_tiga_tab_dan_jadwal_global_di_menu_home(self):
+        html = (cfg.WEB_DIR / "index.html").read_text(encoding="utf-8")
+        self.assertIn("[['home','sum','Ringkasan'],['config','home','Home'],['reimburse','rcp','Reimburse']]", html)
+        self.assertIn("['admin','usr','Admin'],['global','cal','Jadwal'],['print','prn','Print']", html)
+        self.assertIn("else if(S.tab=='global')b=xv('gl','g');", html)
+        self.assertNotIn("go('global')", html)
+        self.assertNotIn("global(){return", html)
+
+    def test_daftar_bank_tiga_kategori_dan_teks(self):
+        html = (cfg.WEB_DIR / "index.html").read_text(encoding="utf-8")
+        for baris in ("['Bank Nasional','BCA,BRI,BNI,MANDIRI,CIMB Niaga']", "['E-Wallet','Gopay,OVO,Dana,DOKU,LinkAja']",
+                      "['Bank Digital','Jago,SeaBank,Allo Bank,blu by BCA Digital']"):
+            self.assertIn(baris, html)
+        self.assertIn('<h3 class="pt">Rekening bank</h3>', html)
+        self.assertIn("'TIDAK ADA DATA.'", html)
+        self.assertNotIn("Tekan TAMBAH", html)
+
+    def test_pemilih_file_android_menerima_foto(self):
+        spec = importlib_hook()
+        self.assertIn("setTipe(__p.getAcceptTypes())", spec.FILE_JAVA)
+        self.assertIn('startsWith("image/")', spec.FILE_PICK_ACTIVITY)
+        self.assertIn("pick.setType(sTipe)", spec.FILE_PICK_ACTIVITY)
+
+
+def importlib_hook():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("hook_p4a", Path(__file__).resolve().parent.parent / "p4a" / "hook.py")
+    modul = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(modul)
+    return modul
+
+
+if __name__ == "__main__":
+    unittest.main()
