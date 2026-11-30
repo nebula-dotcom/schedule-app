@@ -409,8 +409,11 @@ class HookTema(unittest.TestCase):
         j = hook.FILE_PICK_ACTIVITY
         for harus in ("package org.jadwal;", "public class FilePickActivity extends Activity", "ACTION_GET_CONTENT",
                       "CATEGORY_OPENABLE", "FileChooserParams.parseResult", "startActivityForResult",
-                      "public static boolean start(Context ctx, ValueCallback<Uri[]> cb)"):
+                      "public static boolean start(Context ctx, ValueCallback<Uri[]> cb)",
+                      "openInputStream", "getCacheDir", "Uri.fromFile"):
             self.assertIn(harus, j)
+        # Izin baca dari pemilih hilang begitu activity ditutup: salinan harus selesai sebelum finish() dan deliver()
+        self.assertLess(j.index("salin(asli)"), j.index("deliver(salinan)"))
         self.assertEqual(j.count("{"), j.count("}"))
         self.assertEqual(j.count("("), j.count(")"))
         self.assertGreaterEqual(j.count("deliver("), 5)

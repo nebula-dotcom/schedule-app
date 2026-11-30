@@ -284,18 +284,25 @@ FILE_JAVA = """ @L@.setWebChromeClient(new android.webkit.WebChromeClient() {
 FILE_PICK_ACTIVITY = """package org.jadwal;
 
 import android.app.Activity;
+import android.content.ContentResolver;
 import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
+import android.webkit.MimeTypeMap;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
+import java.io.File;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.io.FileOutputStream;
 
-// Activity pemilih file untuk Import Excel
+// Activity pemilih file untuk Import Excel dan foto Reimburse
 public class FilePickActivity extends Activity {
     private static final int REQ = 7711;
     private static ValueCallback<Uri[]> sCallback;
     private static String sTipe = "*/*";
+    private boolean mMenyalin = false;
 
     // Pakai jenis file dari halaman hanya untuk foto (image/*); selain itu semua jenis file
     public static void setTipe(String[] jenis) {
@@ -312,6 +319,7 @@ public class FilePickActivity extends Activity {
             sCallback = null;
         }
         sCallback = cb;
+        bersihkan(ctx);
         try {
             Intent i = new Intent(ctx, FilePickActivity.class);
             if (!(ctx instanceof Activity)) {
@@ -322,6 +330,20 @@ public class FilePickActivity extends Activity {
             deliver(null);
         }
         return true;
+    }
+
+    // Hapus salinan pilihan sebelumnya di cache
+    private static void bersihkan(Context ctx) {
+        try {
+            File[] lama = new File(ctx.getCacheDir(), "pilihan").listFiles();
+            if (lama != null) {
+                for (File f : lama) {
+                    f.delete();
+                }
+            }
+        } catch (Exception e) {
+            // abaikan
+        }
     }
 
     // Buka pemilih file sistem
@@ -346,22 +368,94 @@ public class FilePickActivity extends Activity {
         }
     }
 
-    // Terima hasil pilihan file
+    // Terima hasil pilihan file: salin dulu ke cache aplikasi selagi izin baca dari pemilih masih berlaku
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        Uri[] hasil = null;
         if (requestCode == REQ && resultCode == RESULT_OK && data != null) {
-            hasil = WebChromeClient.FileChooserParams.parseResult(resultCode, data);
+            final Uri[] asli = WebChromeClient.FileChooserParams.parseResult(resultCode, data);
+            if (asli != null && asli.length > 0) {
+                mMenyalin = true;
+                new Thread(new Runnable() {
+                    @Override
+                    public void run() {
+                        final Uri[] salinan = salin(asli);
+                        runOnUiThread(new Runnable() {
+                            @Override
+                            public void run() {
+                                mMenyalin = false;
+                                deliver(salinan);
+                                finish();
+                            }
+                        });
+                    }
+                }).start();
+                return;
+            }
         }
-        deliver(hasil);
+        deliver(null);
         finish();
+    }
+
+    // Salin semua pilihan ke cache aplikasi
+    private Uri[] salin(Uri[] asli) {
+        Uri[] hasil = new Uri[asli.length];
+        File folder = new File(getCacheDir(), "pilihan");
+        folder.mkdirs();
+        for (int n = 0; n < asli.length; n++) {
+            hasil[n] = salinSatu(getContentResolver(), folder, asli[n], n);
+        }
+        return hasil;
+    }
+
+    // Salin satu pilihan; kalau gagal, pakai alamat aslinya
+    private static Uri salinSatu(ContentResolver cr, File folder, Uri uri, int n) {
+        if (uri == null || "file".equals(uri.getScheme())) {
+            return uri;
+        }
+        InputStream masuk = null;
+        OutputStream keluar = null;
+        try {
+            String jenis = cr.getType(uri);
+            String ext = jenis == null ? null : MimeTypeMap.getSingleton().getExtensionFromMimeType(jenis);
+            File tujuan = new File(folder, "pilih-" + System.nanoTime() + "-" + n + (ext == null ? "" : "." + ext));
+            masuk = cr.openInputStream(uri);
+            if (masuk == null) {
+                return uri;
+            }
+            keluar = new FileOutputStream(tujuan);
+            byte[] buf = new byte[65536];
+            int baca = masuk.read(buf);
+            while (baca != -1) {
+                keluar.write(buf, 0, baca);
+                baca = masuk.read(buf);
+            }
+            keluar.flush();
+            return Uri.fromFile(tujuan);
+        } catch (Exception e) {
+            return uri;
+        } finally {
+            try {
+                if (masuk != null) {
+                    masuk.close();
+                }
+            } catch (Exception e) {
+                // abaikan
+            }
+            try {
+                if (keluar != null) {
+                    keluar.close();
+                }
+            } catch (Exception e) {
+                // abaikan
+            }
+        }
     }
 
     // Balas halaman bila ditutup tanpa hasil
     @Override
     protected void onDestroy() {
-        if (isFinishing()) {
+        if (isFinishing() && !mMenyalin) {
             deliver(null);
         }
         super.onDestroy();
