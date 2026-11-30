@@ -40,6 +40,47 @@ class DataSementara(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
 
 
+class RingkasanDanRiwayat(DataSementara):
+    def test_teks_ringkas_hanya_tanggal_nominal_dan_catatan(self):
+        item = reimburse.tambah(isian(nama="Icha", rekening="191125", bank="BCA", nominal="5.100.000", catatan="Samsung A56 8/256"))
+        self.assertEqual(reimburse.pesan(item, ringkas=True),
+                         "Tanggal: *1 Desember 2026*\nNominal: Rp 5.100.000\nCatatan: Samsung A56 8/256")
+        self.assertIn("Nama: *Icha*", reimburse.pesan(item))            # tanpa ringkas tetap lengkap
+        self.assertIn("Rekening: 191125 *BCA*", reimburse.pesan(item))
+
+    def test_ringkasan_total_rekening_dan_nama(self):
+        a = reimburse.tambah(isian(nama="Icha", rekening="191125", bank="BCA", nominal="5.100.000"))
+        b = reimburse.tambah(isian(nama="Icha", rekening="191125", bank="BCA", nominal="900.000"))
+        self.assertEqual(reimburse.pesan_ringkasan([a, b]), "Total: Rp 6.000.000\nRekening: 191125 *BCA*\nNama: *Icha*")
+        with self.assertRaises(reimburse.ReimburseError):
+            reimburse.pesan_ringkasan([])
+
+    def test_riwayat_nama_terbaru_di_depan_tanpa_dobel_dan_tetap_ada_setelah_dihapus(self):
+        a = reimburse.tambah(isian(nama="Whiz", rekening="111", bank="BCA"))
+        reimburse.tambah(isian(nama="Prime", rekening="222", bank="BRI"))
+        reimburse.tambah(isian(nama="whiz ", rekening="111", bank="bca"))                  # sama, beda huruf/spasi
+        reimburse.tambah(isian(nama="Whiz", rekening="999", bank="BCA"))                    # nama sama, rekening lain
+        self.assertEqual([(x["nama"], x["rekening"]) for x in reimburse.riwayat()],
+                         [("Whiz", "999"), ("whiz ".strip(), "111"), ("Prime", "222")])
+        for x in reimburse.daftar():
+            reimburse.hapus(x["id"])
+        self.assertEqual(len(reimburse.riwayat()), 3)                                        # riwayat tidak ikut terhapus
+        self.assertEqual(reimburse.daftar(), [])
+        self.assertTrue(a["id"])
+
+    def test_riwayat_awal_dari_reimburse_lama_dan_nama_kosong_tidak_dicatat(self):
+        reimburse.tambah(isian(nama="Rina", rekening="5", bank="DANA"))
+        reimburse.tambah(isian(nama="", rekening="", bank=""))
+        reimburse.berkas_nama().unlink()                                                     # seperti data sebelum fitur ini
+        self.assertEqual([x["nama"] for x in reimburse.riwayat()], ["Rina"])
+        self.assertTrue(reimburse.berkas_nama().exists())
+
+    def test_ubah_nama_mencatat_nama_baru(self):
+        a = reimburse.tambah(isian(nama="Budi"))
+        reimburse.ubah(a["id"], isian(foto=None, nama="Budiman"))
+        self.assertEqual([x["nama"] for x in reimburse.riwayat()], ["Budiman", "Budi"])
+
+
 class IsianDanPesan(DataSementara):
     def test_teks_whatsapp_sesuai_format(self):
         item = reimburse.tambah(isian(catatan=""))
@@ -296,6 +337,38 @@ class RuteReimburse(DataSementara):
         self.assertTrue(foto.startswith(b"\xff\xd8"))
         self.assertIn("Nominal: Rp 150.000", teks)
 
+    def test_kirim_mode_ringkas_dan_riwayat_ikut_di_daftar(self):
+        item = json.loads(self.minta("POST", "/api/reimburse", isian(catatan="gas"))[2])
+        hasil = json.loads(self.minta("POST", f"/api/reimburse/{item['id']}/kirim", {"ringkas": True})[2])
+        self.assertEqual(hasil["text"], "Tanggal: *1 Desember 2026*\nNominal: Rp 150.000\nCatatan: gas")
+        penuh = json.loads(self.minta("POST", f"/api/reimburse/{item['id']}/kirim", {"ringkas": "ya"})[2])["text"]
+        self.assertIn("Nama: *Budi*", penuh)                                                   # hanya true yang meringkas
+        daftar = json.loads(self.minta("GET", "/api/reimburse")[2])
+        self.assertEqual(daftar["riwayat"], [{"nama": "Budi", "rekening": "1234567890", "bank": "BCA"}])
+
+    def test_ringkasan_di_luar_android_dan_galatnya(self):
+        a = json.loads(self.minta("POST", "/api/reimburse", isian(nominal="5.100.000"))[2])
+        b = json.loads(self.minta("POST", "/api/reimburse", isian(nominal="900.000"))[2])
+        status, _, data = self.minta("POST", "/api/reimburse/ringkasan", {"ids": [a["id"], b["id"], a["id"]]})
+        hasil = json.loads(data)
+        self.assertEqual((status, hasil["shared"]), (200, False))
+        self.assertEqual(hasil["text"], "Total: Rp 6.000.000\nRekening: 1234567890 *BCA*\nNama: *Budi*")
+        for isi in (None, {}, {"ids": []}, {"ids": "x"}, {"ids": [1]}):
+            self.assertEqual(self.minta("POST", "/api/reimburse/ringkasan", isi)[0], 400)
+        self.assertEqual(self.minta("POST", "/api/reimburse/ringkasan", {"ids": ["nope"]})[0], 404)
+        self.assertEqual(self.minta("GET", "/api/reimburse/ringkasan")[0], 405)
+
+    def test_ringkasan_di_android_dikirim_sebagai_teks_saja(self):
+        a = json.loads(self.minta("POST", "/api/reimburse", isian())[2])
+        with mock.patch.object(droid, "ON_ANDROID", True), \
+                mock.patch.object(droid, "share_whatsapp_teks", return_value="com.whatsapp") as share:
+            status, _, data = self.minta("POST", "/api/reimburse/ringkasan", {"ids": [a["id"]]})
+        self.assertEqual((status, json.loads(data)["app"]), (200, "com.whatsapp"))
+        self.assertTrue(share.call_args[0][0].startswith("Total: Rp 150.000"))
+        with mock.patch.object(droid, "ON_ANDROID", True), \
+                mock.patch.object(droid, "share_whatsapp_teks", side_effect=OSError("tidak ada")):
+            self.assertEqual(self.minta("POST", "/api/reimburse/ringkasan", {"ids": [a["id"]]})[0], 500)
+
     def test_galat_share_jadi_pesan_jelas(self):
         item = json.loads(self.minta("POST", "/api/reimburse", isian())[2])
         with mock.patch.object(droid, "ON_ANDROID", True), \
@@ -389,6 +462,19 @@ class ShareWhatsapp(unittest.TestCase):
             self.assertFalse(droid._salin_teks("halo"))
         self.assertEqual(self.jalankan({"com.whatsapp"})[0], "com.whatsapp")
 
+    def test_teks_saja_tanpa_foto_dan_dititipkan_ke_thread_utama(self):
+        FakeNiat.dibuat.clear()
+        akt = FakeActivity({"com.whatsapp"})
+        kelas = {"android.content.Intent": FakeIntent, "java.lang.String": lambda x: x}
+        jnius = types.SimpleNamespace(autoclass=lambda nama: kelas[nama], cast=lambda t, o: o)
+        with mock.patch.dict(sys.modules, {"jnius": jnius}), mock.patch.object(droid, "_activity", return_value=akt):
+            self.assertEqual(droid._share_whatsapp_teks("Total: Rp 1"), "com.whatsapp")
+        niat = akt.dibuka[0]
+        self.assertEqual((niat.tipe, niat.extra), ("text/plain", {"TEXT": "Total: Rp 1"}))
+        with mock.patch.object(droid, "run_on_main", return_value="com.whatsapp") as rm:
+            droid.share_whatsapp_teks("x")
+        self.assertIs(rm.call_args[0][0], droid._share_whatsapp_teks)
+
     def test_pindah_ke_whatsapp_business_lalu_menu_bagikan(self):
         self.assertEqual(self.jalankan({"com.whatsapp.w4b"})[0], "com.whatsapp.w4b")
         hasil, akt = self.jalankan(set())
@@ -414,6 +500,23 @@ class HalamanReimburse(unittest.TestCase):
         self.assertIn("['reimburse','rcp','Reimburse']", html)
         self.assertIn('accept="image/*"', html)
         self.assertTrue("window.open" not in html)      # open() di halaman adalah popup bawah milik aplikasi
+
+    def test_tab_terkirim_punya_hapus_per_kartu_dan_hapus_semua(self):
+        html = (cfg.WEB_DIR / "index.html").read_text(encoding="utf-8")
+        for harus in ("function rbDelAllAsk(", "async function rbDelAll(", "Hapus dari daftar", "cur.map(x=>rbCard(x,sent))"):
+            self.assertIn(harus, html)
+
+    def test_antrian_per_nama_ringkasan_dan_saran_nama_ada_di_halaman(self):
+        html = (cfg.WEB_DIR / "index.html").read_text(encoding="utf-8")
+        for harus in ("const rbKey=", "{t:'r',g:k}", "/api/reimburse/ringkasan", "ringkas:!!s.ringkas",
+                      "function rbPilihNama(", "const rbSaranHtml=", 'oninput="rbSaran()"', "RB.riw=d.riwayat"):
+            self.assertIn(harus, html)
+        self.assertIn("steps:[{t:'i',id,g:'',ringkas:false}]", html)     # kirim satu: teks lengkap, tanpa ringkasan
+
+    def test_layar_kirim_tanpa_teks_petunjuk(self):
+        html = (cfg.WEB_DIR / "index.html").read_text(encoding="utf-8")
+        self.assertNotIn("pilih chat tujuan", html)
+        self.assertNotIn("Tempel", html)
 
     def test_pemilih_foto_menerima_semua_format(self):
         html = (cfg.WEB_DIR / "index.html").read_text(encoding="utf-8")

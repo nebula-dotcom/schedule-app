@@ -188,9 +188,11 @@ class Handler(BaseHTTPRequestHandler):
 
     # Rute /api/reimburse: daftar, tambah, ubah, hapus, foto, status, dan kirim ke WhatsApp
     def _reimburse(self, method: str, item_id: str | None, aksi: str | None):
+        if item_id == "ringkasan" and aksi is None and method == "POST":
+            return self._kirim_ringkasan()
         if item_id is None:
             if method == "GET":
-                return self._json({"items": reimburse.daftar()})
+                return self._json({"items": reimburse.daftar(), "riwayat": reimburse.riwayat()})
             if method == "POST":
                 return self._json(reimburse.tambah(self._read_json(MAX_BODY_FOTO)), 201)
         elif aksi is None and method == "PUT":
@@ -212,12 +214,28 @@ class Handler(BaseHTTPRequestHandler):
     # Buka WhatsApp dengan foto nota dan teks (di luar Android, kembalikan teksnya saja)
     def _kirim_reimburse(self, item_id: str):
         item = reimburse.cari(item_id)
-        teks = reimburse.pesan(item)
+        body = self._read_json()
+        teks = reimburse.pesan(item, ringkas=isinstance(body, dict) and body.get("ringkas") is True)
         if not droid.ON_ANDROID:
             return self._json({"ok": True, "shared": False, "text": teks})
         data = reimburse.foto(item_id)
         try:
             app = droid.share_whatsapp(f"reimburse_{item_id}.jpg", data, "image/jpeg", teks)
+        except Exception as err:
+            raise HttpError(500, f"WhatsApp tidak bisa dibuka: {err}")
+        self._json({"ok": True, "shared": True, "app": app})
+
+    # Kirim teks ringkasan satu nama (total nominal, rekening, nama) ke WhatsApp
+    def _kirim_ringkasan(self):
+        body = self._read_json()
+        ids = body.get("ids") if isinstance(body, dict) else None
+        if not isinstance(ids, list) or not 0 < len(ids) <= 200 or not all(isinstance(i, str) for i in ids):
+            raise HttpError(400, "Permintaan tidak valid.")
+        teks = reimburse.pesan_ringkasan([reimburse.cari(i) for i in dict.fromkeys(ids)])
+        if not droid.ON_ANDROID:
+            return self._json({"ok": True, "shared": False, "text": teks})
+        try:
+            app = droid.share_whatsapp_teks(teks)
         except Exception as err:
             raise HttpError(500, f"WhatsApp tidak bisa dibuka: {err}")
         self._json({"ok": True, "shared": True, "app": app})

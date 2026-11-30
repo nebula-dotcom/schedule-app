@@ -20,6 +20,7 @@ from . import settings as cfg
 MAX_NOMINAL = 999_999_999_999
 MAX_SISI_FOTO = 1600
 MUTU_FOTO = 85
+MAX_RIWAYAT_NAMA = 300
 BULAN = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober",
          "November", "Desember"]
 ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,40}$")
@@ -43,6 +44,10 @@ def berkas_daftar() -> Path:
     return folder() / "reimburse.json"
 
 
+def berkas_nama() -> Path:
+    return folder() / "nama.json"
+
+
 def berkas_foto(item_id: str) -> Path:
     if not ID_RE.match(item_id):
         raise ReimburseError(404, "Reimburse tidak ditemukan.")
@@ -58,12 +63,66 @@ def _muat() -> list[dict]:
     return [x for x in data if isinstance(x, dict) and ID_RE.match(str(x.get("id", "")))] if isinstance(data, list) else []
 
 
-def _simpan(daftar: list[dict]) -> None:
+def _tulis_json(jalur: Path, data) -> None:
     folder().mkdir(parents=True, exist_ok=True)
     fd, tmp = tempfile.mkstemp(dir=folder(), suffix=".tmp")
     with os.fdopen(fd, "w", encoding="utf-8") as fh:
-        json.dump(daftar, fh, ensure_ascii=False, indent=1)
-    os.replace(tmp, berkas_daftar())
+        json.dump(data, fh, ensure_ascii=False, indent=1)
+    os.replace(tmp, jalur)
+
+
+def _simpan(daftar: list[dict]) -> None:
+    _tulis_json(berkas_daftar(), daftar)
+
+
+# Riwayat nama: disimpan terpisah supaya tetap ada walau reimburse-nya dihapus
+def _kunci_nama(nama: str, rekening: str, bank: str) -> tuple:
+    return (re.sub(r"\s+", " ", nama.strip()).casefold(), re.sub(r"\D", "", rekening),
+            re.sub(r"\s+", " ", bank.strip()).casefold())
+
+
+def _muat_nama() -> list[dict] | None:
+    try:
+        data = json.loads(berkas_nama().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return [x for x in data if isinstance(x, dict) and x.get("nama")] if isinstance(data, list) else None
+
+
+# Riwayat awal dari reimburse yang sudah ada (yang terbaru di depan)
+def _turunkan_nama(semua: list[dict]) -> list[dict]:
+    hasil, terlihat = [], set()
+    for x in sorted(semua, key=lambda i: str(i.get("dibuat", "")), reverse=True):
+        if not x.get("nama"):
+            continue
+        kunci = _kunci_nama(x["nama"], x.get("rekening", ""), x.get("bank", ""))
+        if kunci not in terlihat:
+            terlihat.add(kunci)
+            hasil.append({"nama": x["nama"], "rekening": x.get("rekening", ""), "bank": x.get("bank", "")})
+    return hasil
+
+
+def _catat_nama(item: dict, semua: list[dict]) -> None:
+    if not item.get("nama"):
+        return
+    riwayat = _muat_nama()
+    if riwayat is None:
+        riwayat = _turunkan_nama(semua)
+    baru = {"nama": item["nama"], "rekening": item.get("rekening", ""), "bank": item.get("bank", "")}
+    kunci = _kunci_nama(**baru)
+    sisa = [x for x in riwayat if _kunci_nama(x["nama"], x.get("rekening", ""), x.get("bank", "")) != kunci]
+    _tulis_json(berkas_nama(), ([baru] + sisa)[:MAX_RIWAYAT_NAMA])
+
+
+# Nama yang pernah dipakai, terbaru di depan
+def riwayat() -> list[dict]:
+    with _kunci:
+        data = _muat_nama()
+        if data is None:
+            data = _turunkan_nama(_muat())
+            if data:
+                _tulis_json(berkas_nama(), data)
+        return [{k: str(x.get(k, "")) for k in ("nama", "rekening", "bank")} for x in data]
 
 
 # Bersihkan teks: tanpa baris baru dan tanpa tanda tebal WhatsApp (*)
@@ -192,6 +251,7 @@ def tambah(data) -> dict:
         semua = _muat()
         semua.append(item)
         _simpan(semua)
+        _catat_nama(item, semua)
     return publik(item)
 
 
@@ -207,6 +267,7 @@ def ubah(item_id: str, data) -> dict:
                 if jpeg:
                     _tulis_foto(item_id, jpeg)
                 _simpan(semua)
+                _catat_nama(item, semua)
                 return publik(item)
     raise ReimburseError(404, "Reimburse tidak ditemukan.")
 
@@ -257,14 +318,32 @@ def rupiah(angka: int) -> str:
     return "Rp " + f"{int(angka):,}".replace(",", ".")
 
 
-# Teks WhatsApp: Tanggal dan Nama dicetak tebal; baris kosong dilewati
-def pesan(item: dict) -> str:
+# Rekening: nomor lalu bank dicetak tebal
+def _rekening(item: dict) -> str:
+    return " ".join(x for x in (item.get("rekening", ""), f"*{item['bank']}*" if item.get("bank") else "") if x)
+
+
+# Teks WhatsApp: Tanggal dan Nama dicetak tebal; baris kosong dilewati.
+# Mode ringkas (dikirim bersama ringkasan satu nama) hanya memuat Tanggal, Nominal, dan Catatan
+def pesan(item: dict, ringkas: bool = False) -> str:
     baris = [f"Tanggal: *{tanggal_id(item['tanggal'])}*", f"Nominal: {rupiah(item['nominal'])}"]
-    if item.get("nama"):
-        baris.append(f"Nama: *{item['nama']}*")
-    rekening = " ".join(x for x in (item.get("rekening", ""), f"*{item['bank']}*" if item.get("bank") else "") if x)
-    if rekening:
-        baris.append(f"Rekening: {rekening}")
+    if not ringkas:
+        if item.get("nama"):
+            baris.append(f"Nama: *{item['nama']}*")
+        if _rekening(item):
+            baris.append(f"Rekening: {_rekening(item)}")
     if item.get("catatan"):
         baris.append(f"Catatan: {item['catatan']}")
+    return "\n".join(baris)
+
+
+# Ringkasan satu nama: total nominal semua reimburse yang dikirim, rekening, dan nama
+def pesan_ringkasan(items: list[dict]) -> str:
+    if not items:
+        raise ReimburseError(400, "Permintaan tidak valid.")
+    baris = [f"Total: {rupiah(sum(int(x['nominal']) for x in items))}"]
+    if _rekening(items[0]):
+        baris.append(f"Rekening: {_rekening(items[0])}")
+    if items[0].get("nama"):
+        baris.append(f"Nama: *{items[0]['nama']}*")
     return "\n".join(baris)

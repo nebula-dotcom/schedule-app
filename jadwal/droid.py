@@ -271,6 +271,30 @@ def _share_whatsapp(name: str, data: bytes, mime: str, text: str) -> str:
         niat.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         return niat
 
+    return _buka_whatsapp(Intent, buat, activity)
+
+
+# Kirim teks saja ke WhatsApp (ringkasan); kalau tidak ada, tampilkan pilihan aplikasi bagikan
+def share_whatsapp_teks(text: str) -> str:
+    return run_on_main(_share_whatsapp_teks, text)
+
+
+def _share_whatsapp_teks(text: str) -> str:
+    from jnius import autoclass
+    Intent = autoclass("android.content.Intent")
+
+    def buat():
+        niat = Intent(Intent.ACTION_SEND)
+        niat.setType("text/plain")
+        niat.putExtra(Intent.EXTRA_TEXT, text)
+        return niat
+
+    return _buka_whatsapp(Intent, buat, _activity())
+
+
+# Coba WhatsApp biasa, lalu WhatsApp Business, lalu menu bagikan
+def _buka_whatsapp(Intent, buat, activity) -> str:
+    from jnius import autoclass, cast
     for paket in WHATSAPP_PAKET:
         niat = buat()
         niat.setPackage(paket)
