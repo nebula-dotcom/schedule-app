@@ -93,7 +93,10 @@ nav button.on{color:var(--pri);font-weight:600}nav button.on::after{content:"";p
 .rbc+.sub{margin-top:10px}
 .rbt{display:flex;justify-content:space-between;align-items:baseline;margin:12px 2px 10px;color:var(--mute);font-size:calc(12px*var(--u))}
 .rbt b{color:var(--ink);font-size:calc(15px*var(--u));font-weight:700}
-.rbs{display:flex;flex-wrap:wrap;gap:6px}.rbs:not(:empty){margin-top:8px}.rbs button{border:0;border-radius:10px;background:var(--soft);color:var(--ink);padding:7px 12px;font:inherit;font-size:calc(13px*var(--u));display:flex;flex-direction:column;align-items:flex-start;text-align:left}.rbs button small{color:var(--mute);font-size:calc(11px*var(--u))}
+.rbw{position:relative}
+.rbd{position:absolute;left:0;right:0;top:calc(100% - 8px);z-index:3;background:var(--card);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 22px #0000004d;overflow:hidden}.rbd:empty{display:none}
+.rbd button{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:44px;padding:0 12px;border:0;border-bottom:1px solid var(--line);background:none;color:var(--ink);text-align:left}.rbd button:last-child{border-bottom:0}.rbd button:active{background:var(--soft)}
+.rbd b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}.rbd small{flex:none;color:var(--mute);font-size:calc(11.5px*var(--u))}
 .rbe{text-align:center;color:var(--mute);padding:34px 14px;margin-top:12px;background:var(--card);border:1px dashed var(--line);border-radius:12px}
 .rbp{display:block;width:100%;max-height:26vh;object-fit:contain;border-radius:10px;border:1px solid var(--line);background:var(--bg);margin-bottom:10px}
 .rbn{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:84px;padding:12px;text-align:center;color:var(--mute);font-size:calc(12px*var(--u))}
@@ -727,14 +730,15 @@ function rbFormDraw(){const f=RB.f,src=f.foto||(f.id?'/api/reimburse/'+f.id+'/fo
 open(`<h3 class="pt">${f.id?'Ubah reimburse':'Tambah reimburse'}</h3>${src?(f.mentah?`<div class="rbp rbn"><b>${esc(f.mentah)}</b>Foto dipilih. Pratinjau muncul setelah disimpan.</div>`:`<img class="rbp" src="${src}" alt="Foto nota">`):''}<button type="button" class="btn gy w" onclick="$('#rbf').click()">${ico('img',18)}${src?'Ganti foto nota':'Pilih foto nota dari galeri'}</button><input type="file" id="rbf" class="imp-f" accept="image/*" onchange="rbPick(this)">
 <label class="fl" for="rbt" style="margin-top:12px">Tanggal</label><input type="date" id="rbt" value="${f.tanggal}">
 <label class="fl" for="rbn">Nominal (Rp)</label><input id="rbn" inputmode="numeric" autocomplete="off" placeholder="0" value="${rbFmt(f.nominal)}" oninput="rbNom(this)">
-<label class="fl" for="rba">Nama (opsional)</label><input id="rba" maxlength="60" autocomplete="off" placeholder="Nama pemilik uang atau penerima" value="${esc(f.nama)}" oninput="rbSaran()"><div class="rbs" id="rbs">${rbSaranHtml(f)}</div>
+<label class="fl" for="rba">Nama (opsional)</label><div class="rbw"><input id="rba" maxlength="60" autocomplete="off" placeholder="Nama pemilik uang atau penerima" value="${esc(f.nama)}" oninput="rbSaran()" onfocus="rbSaran()" onblur="setTimeout(rbSaranTutup,250)"><div class="rbd" id="rbd"></div></div>
 <label class="fl" for="rbr">Rekening (opsional)</label><input id="rbr" inputmode="numeric" maxlength="30" autocomplete="off" placeholder="Nomor rekening atau e-wallet" value="${esc(f.rekening)}">
 <button type="button" class="btn gy w rbs" onclick="rbSync();rbBank()"><span>${f.bank?esc(f.bank):'Pilih bank atau e-wallet'}</span>${ico('chev',20)}</button>
 <label class="fl" for="rbc">Catatan (opsional)</label><textarea id="rbc" maxlength="300" placeholder="Keperluan pembelian, dll">${esc(f.catatan)}</textarea>
 <div class="ab g2"><button class="btn" onclick="rbSave()">Simpan</button><button class="btn gy" onclick="closeSheet()">Batal</button></div>`)}
-/* Saran nama dari riwayat: ketik huruf depan, pilih untuk mengisi nama, rekening, dan bank */
-const rbSaranHtml=f=>{const t=rbNorm(f.nama);if(!t)return'';return(RB.riw||[]).map((h,i)=>[h,i]).filter(([h])=>rbNorm(h.nama).startsWith(t)&&!(h.nama==f.nama&&h.rekening==f.rekening&&h.bank==f.bank)).slice(0,5).map(([h,i])=>`<button type="button" onclick="rbPilihNama(${i})">${esc(h.nama)}${h.rekening||h.bank?`<small>${[h.rekening,h.bank].filter(Boolean).map(esc).join(' ')}</small>`:''}</button>`).join('')};
-function rbSaran(){rbSync();const el=$('#rbs');if(el)el.innerHTML=rbSaranHtml(RB.f)}
+/* Saran nama: satu baris per nama dari riwayat; pilih untuk mengisi nama, rekening, dan bank */
+const rbSaranHtml=f=>{const t=rbNorm(f.nama);if(!t)return'';return(RB.riw||[]).map((h,i)=>[h,i]).filter(([h])=>rbNorm(h.nama).startsWith(t)&&!(h.nama==f.nama&&h.rekening==f.rekening&&h.bank==f.bank)).slice(0,4).map(([h,i])=>`<button type="button" onclick="rbPilihNama(${i})"><b>${esc(h.nama)}</b><small>${[h.rekening,h.bank].filter(Boolean).map(esc).join(' · ')}</small></button>`).join('')};
+function rbSaran(){rbSync();const el=$('#rbd');if(el)el.innerHTML=rbSaranHtml(RB.f)}
+function rbSaranTutup(){const el=$('#rbd');if(el)el.innerHTML=''}
 function rbPilihNama(i){const h=(RB.riw||[])[i];if(!h)return;rbSync();Object.assign(RB.f,{nama:h.nama,rekening:h.rekening,bank:h.bank});rbFormDraw()}
 /* Ambil foto dari galeri, kecilkan, simpan sementara di form */
 function rbShrink(file){return new Promise((ok,no)=>{const u=URL.createObjectURL(file),im=new Image();
@@ -765,34 +769,35 @@ function rbSetBank(i){RB.f.bank=i>=0?BANKS[i]:'';rbFormDraw()}
 /* Buka tautan di tab baru lewat anchor: open() di halaman ini adalah fungsi popup bawah milik aplikasi */
 function rbWeb(u){const a=document.createElement('a');a.href=u;a.target='_blank';a.rel='noopener';document.body.appendChild(a);a.click();a.remove()}
 const rbNorm=t=>String(t||'').trim().replace(/\s+/g,' ').toLowerCase();
-const rbKey=x=>rbNorm(x.nama)?[rbNorm(x.nama),String(x.rekening||'').replace(/\D/g,''),rbNorm(x.bank)].join('|'):'';
-/* SEND semua: dikelompokkan per nama (+ rekening); kelompok berisi 2+ reimburse dikirim dengan teks ringkas lalu ditutup ringkasan total */
+const rbKey=x=>rbNorm(x.nama)?[rbNorm(x.nama),String(x.rekening||'').replace(/\D/g,''),rbNorm(x.bank)].join('\t'):'';
+/* SEND semua: dikelompokkan per nama (+ rekening). Kelompok berisi 2+ reimburse dikirim dengan teks ringkas;
+   yang terakhir membawa total semua yang terkirim bersamanya, otomatis tersalin ke papan klip untuk ditempel di WhatsApp */
 function rbSendAll(){const L=(RB.items||[]).filter(x=>!x.terkirim);if(!L.length)return;
 const G=new Map(),lain=[];for(const x of L){const k=rbKey(x);if(!k){lain.push(x);continue}if(!G.has(k))G.set(k,[]);G.get(k).push(x)}
+/* reimburse tanpa rekening dan bank ikut kelompok nama yang sama kalau ada */
+for(const [k,l] of [...G]){if(!k.endsWith('\t\t'))continue;const t=[...G.keys()].find(j=>j!=k&&j.startsWith(k.slice(0,-1))&&!j.endsWith('\t\t'));if(t){G.get(t).push(...l);G.delete(k)}}
 const steps=[];
-[...G.entries()].sort((a,b)=>a[0].localeCompare(b[0])).forEach(([k,l])=>{l.sort(rbOrd);const m=l.length>1;l.forEach(x=>steps.push({t:'i',id:x.id,g:m?k:'',ringkas:m}));if(m)steps.push({t:'r',g:k})});
-lain.sort(rbOrd).forEach(x=>steps.push({t:'i',id:x.id,g:'',ringkas:false}));
+[...G.entries()].sort((a,b)=>a[0].localeCompare(b[0])).forEach(([k,l])=>{l.sort(rbOrd);const m=l.length>1;l.forEach((x,n)=>steps.push({id:x.id,g:m?k:'',ringkas:m,akhir:m&&n==l.length-1}))});
+lain.sort(rbOrd).forEach(x=>steps.push({id:x.id,g:'',ringkas:false,akhir:false}));
 RB.q={steps,i:0,ok:0,skip:0,sent:{}};rbStep()}
-function rbSendOne(id){RB.q={steps:[{t:'i',id,g:'',ringkas:false}],i:0,ok:0,skip:0,sent:{},one:true};rbStep()}
+function rbSendOne(id){RB.q={steps:[{id,g:'',ringkas:false,akhir:false}],i:0,ok:0,skip:0,sent:{},one:true};rbStep()}
 function rbQSheet(isi,note){const q=RB.q,n=q.steps.length,last=q.i>=n-1;
 open(`<h3 class="pt">${q.one?'Kirim reimburse':'Kirim '+(q.i+1)+' dari '+n}</h3>
 <div class="rbc"><div class="rbm">${isi}</div></div>
 ${note?`<p class="sub">${note}</p>`:''}
 <div class="ab"><button class="btn w" onclick="rbNext(true)">${q.one?'SUDAH TERKIRIM':last?'TERKIRIM, SELESAI':'TERKIRIM, LANJUT'}</button></div>
 <div class="ab g2"><button class="btn gy" onclick="rbStep()">BUKA ULANG</button>${q.one?'':'<button class="btn gy" onclick="rbNext(false)">LEWATI</button>'}<button class="btn dg" onclick="rbStop()">${q.one?'BATAL':'BERHENTI'}</button></div>`)}
-const rbIsiItem=x=>`<img src="/api/reimburse/${x.id}/foto" alt="Foto nota"><span class="bd"><b>${rbRp(x.nominal)}</b><small>${rbTgl(x.tanggal)}${x.nama?' · '+esc(x.nama):''}</small></span>`;
-const rbIsiRingkas=L=>`<span class="bd"><b>Total ${rbRp(L.reduce((s,x)=>s+x.nominal,0))}</b><small>${esc(L[0].nama)}</small><small>${[L[0].rekening,L[0].bank].filter(Boolean).map(esc).join(' ')}</small></span>`;
+const rbTot=(x,ids)=>({n:ids.length+1,sum:ids.reduce((a,id)=>a+(((RB.items||[]).find(i=>i.id==id)||{}).nominal||0),x.nominal)});
+const rbIsiItem=(x,t)=>`<img src="/api/reimburse/${x.id}/foto" alt="Foto nota"><span class="bd"><b>${rbRp(x.nominal)}</b><small>${rbTgl(x.tanggal)}${x.nama?' · '+esc(x.nama):''}</small>${t?`<small>Total ${rbRp(t.sum)} · ${t.n} reimburse</small>`:''}</span>`;
 async function rbStep(){const q=RB.q;if(!q)return;const s=q.steps[q.i];if(!s)return rbDone();
-if(s.t=='r'){const ids=q.sent[s.g]||[],L=ids.map(id=>(RB.items||[]).find(i=>i.id==id)).filter(Boolean);if(!L.length){q.i++;return rbStep()}
-rbQSheet(rbIsiRingkas(L));
-try{const r=await rbApi('/api/reimburse/ringkasan','POST',{ids});if(!r.shared){rbWeb('https://wa.me/?text='+encodeURIComponent(r.text));rbQSheet(rbIsiRingkas(L),'Setelah mengirim, tekan tombol di bawah.')}}
-catch(e){rbQSheet(rbIsiRingkas(L),e.message)}return}
 const x=(RB.items||[]).find(i=>i.id==s.id);if(!x){q.i++;return rbStep()}
-rbQSheet(rbIsiItem(x));
-try{const r=await rbApi('/api/reimburse/'+x.id+'/kirim','POST',{ringkas:!!s.ringkas});if(!r.shared){rbWeb('https://wa.me/?text='+encodeURIComponent(r.text));rbQSheet(rbIsiItem(x),'Di luar Android hanya teks yang dibuka (foto tidak ikut). Setelah mengirim, tekan tombol di bawah.')}}
-catch(e){rbQSheet(rbIsiItem(x),e.message)}}
+const ids=s.akhir?(q.sent[s.g]||[]):null,t=ids?rbTot(x,ids):null;
+rbQSheet(rbIsiItem(x,t));
+try{const body={ringkas:!!s.ringkas};if(ids)body.total=ids;
+const r=await rbApi('/api/reimburse/'+x.id+'/kirim','POST',body);if(!r.shared){rbWeb('https://wa.me/?text='+encodeURIComponent(r.text));rbQSheet(rbIsiItem(x,t),'Di luar Android hanya teks yang dibuka (foto tidak ikut). Setelah mengirim, tekan tombol di bawah.')}}
+catch(e){rbQSheet(rbIsiItem(x,t),e.message)}}
 async function rbNext(sent){const q=RB.q;if(!q)return;const s=q.steps[q.i];
-if(s.t=='i'){if(sent){try{await rbApi('/api/reimburse/'+s.id+'/status','POST',{terkirim:true});q.ok++;if(s.g)(q.sent[s.g]=q.sent[s.g]||[]).push(s.id)}catch(e){toast(e.message,3000);return}}else q.skip++}
+if(sent){try{await rbApi('/api/reimburse/'+s.id+'/status','POST',{terkirim:true});q.ok++;if(s.g)(q.sent[s.g]=q.sent[s.g]||[]).push(s.id)}catch(e){toast(e.message,3000);return}}else q.skip++;
 q.i++;if(q.i<q.steps.length)return rbStep();rbDone()}
 async function rbDone(){const q=RB.q;RB.q=null;close();await rbLoad();toast(q.ok+' reimburse terkirim'+(q.skip?', '+q.skip+' dilewati':''),3200)}
 async function rbStop(){const q=RB.q;RB.q=null;close();await rbLoad();if(q&&!q.one)toast(q.ok?q.ok+' terkirim, sisanya tetap di Belum Dikirim':'Pengiriman dihentikan',3200)}

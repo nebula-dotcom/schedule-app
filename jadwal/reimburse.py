@@ -76,9 +76,8 @@ def _simpan(daftar: list[dict]) -> None:
 
 
 # Riwayat nama: disimpan terpisah supaya tetap ada walau reimburse-nya dihapus
-def _kunci_nama(nama: str, rekening: str, bank: str) -> tuple:
-    return (re.sub(r"\s+", " ", nama.strip()).casefold(), re.sub(r"\D", "", rekening),
-            re.sub(r"\s+", " ", bank.strip()).casefold())
+def _kunci_nama(nama: str) -> str:
+    return re.sub(r"\s+", " ", nama.strip()).casefold()
 
 
 def _muat_nama() -> list[dict] | None:
@@ -89,17 +88,22 @@ def _muat_nama() -> list[dict] | None:
     return [x for x in data if isinstance(x, dict) and x.get("nama")] if isinstance(data, list) else None
 
 
-# Riwayat awal dari reimburse yang sudah ada (yang terbaru di depan)
+# Satu baris per nama (urutan terbaru di depan); rekening dan bank dari catatan terbaru yang terisi
+def _gabung_nama(urut: list[dict]) -> list[dict]:
+    hasil: dict[str, dict] = {}
+    for x in urut:
+        rek, bank = str(x.get("rekening", "")), str(x.get("bank", ""))
+        ada = hasil.get(_kunci_nama(x["nama"]))
+        if ada is None:
+            hasil[_kunci_nama(x["nama"])] = {"nama": x["nama"], "rekening": rek, "bank": bank}
+        elif not (ada["rekening"] or ada["bank"]) and (rek or bank):
+            ada["rekening"], ada["bank"] = rek, bank
+    return list(hasil.values())
+
+
+# Riwayat awal dari reimburse yang sudah ada
 def _turunkan_nama(semua: list[dict]) -> list[dict]:
-    hasil, terlihat = [], set()
-    for x in sorted(semua, key=lambda i: str(i.get("dibuat", "")), reverse=True):
-        if not x.get("nama"):
-            continue
-        kunci = _kunci_nama(x["nama"], x.get("rekening", ""), x.get("bank", ""))
-        if kunci not in terlihat:
-            terlihat.add(kunci)
-            hasil.append({"nama": x["nama"], "rekening": x.get("rekening", ""), "bank": x.get("bank", "")})
-    return hasil
+    return _gabung_nama(sorted((x for x in semua if x.get("nama")), key=lambda i: str(i.get("dibuat", "")), reverse=True))
 
 
 def _catat_nama(item: dict, semua: list[dict]) -> None:
@@ -108,10 +112,7 @@ def _catat_nama(item: dict, semua: list[dict]) -> None:
     riwayat = _muat_nama()
     if riwayat is None:
         riwayat = _turunkan_nama(semua)
-    baru = {"nama": item["nama"], "rekening": item.get("rekening", ""), "bank": item.get("bank", "")}
-    kunci = _kunci_nama(**baru)
-    sisa = [x for x in riwayat if _kunci_nama(x["nama"], x.get("rekening", ""), x.get("bank", "")) != kunci]
-    _tulis_json(berkas_nama(), ([baru] + sisa)[:MAX_RIWAYAT_NAMA])
+    _tulis_json(berkas_nama(), _gabung_nama([item] + riwayat)[:MAX_RIWAYAT_NAMA])
 
 
 # Nama yang pernah dipakai, terbaru di depan
@@ -122,7 +123,7 @@ def riwayat() -> list[dict]:
             data = _turunkan_nama(_muat())
             if data:
                 _tulis_json(berkas_nama(), data)
-        return [{k: str(x.get(k, "")) for k in ("nama", "rekening", "bank")} for x in data]
+        return _gabung_nama(data)
 
 
 # Bersihkan teks: tanpa baris baru dan tanpa tanda tebal WhatsApp (*)
@@ -341,9 +342,16 @@ def pesan(item: dict, ringkas: bool = False) -> str:
 def pesan_ringkasan(items: list[dict]) -> str:
     if not items:
         raise ReimburseError(400, "Permintaan tidak valid.")
+    acuan = next((x for x in items if _rekening(x)), items[0])
     baris = [f"Total: {rupiah(sum(int(x['nominal']) for x in items))}"]
-    if _rekening(items[0]):
-        baris.append(f"Rekening: {_rekening(items[0])}")
-    if items[0].get("nama"):
-        baris.append(f"Nama: *{items[0]['nama']}*")
+    if _rekening(acuan):
+        baris.append(f"Rekening: {_rekening(acuan)}")
+    nama = next((x["nama"] for x in items if x.get("nama")), "")
+    if nama:
+        baris.append(f"Nama: *{nama}*")
     return "\n".join(baris)
+
+
+# Reimburse terakhir dalam satu nama: teks ringkasnya diikuti total semua yang dikirim bersamanya
+def pesan_dengan_total(item: dict, sebelumnya: list[dict]) -> str:
+    return pesan(item, ringkas=True) + "\n\n" + pesan_ringkasan(sebelumnya + [item])
