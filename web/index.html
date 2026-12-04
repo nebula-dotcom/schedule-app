@@ -115,11 +115,12 @@ nav button.on{color:var(--pri);font-weight:600}nav button.on::after{content:"";p
 .cfg input,.cfg select{width:100%;min-width:0;min-height:38px;border:1px solid var(--line);border-radius:8px;padding:0 18px;background:var(--card) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%235b6785' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 8px center;-webkit-appearance:none;appearance:none;text-align:center;text-align-last:center;color:var(--ink);font-size:calc(13px*var(--u));text-transform:none;letter-spacing:0;font-weight:500}
 /* Popup bawah */
 #shade{position:fixed;inset:0;background:#0b164688;display:none;z-index:20}
-#sheet{position:fixed;left:0;right:0;bottom:0;z-index:21;background:var(--card);border-radius:16px 16px 0 0;padding:16px 14px calc(16px + env(safe-area-inset-bottom));max-width:480px;margin:auto;transform:translateY(110%);transition:transform .2s;max-height:80vh;overflow:auto}
+#sheet{position:fixed;left:0;right:0;bottom:0;z-index:21;background:var(--card);border-radius:16px 16px 0 0;padding:16px 14px calc(16px + env(safe-area-inset-bottom));max-width:480px;margin:auto;transform:translateY(110%);transition:transform .2s;max-height:80vh;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain}
 #sheet.open{transform:none}#sheet h3{font-size:calc(15px*var(--u));font-weight:700;margin-bottom:10px}
 /* Judul popup Administrator dan divisi: huruf kapital + pembatas, tanpa kontainer */
 #sheet h3.pt{color:var(--pri);font-size:calc(13px*var(--u));letter-spacing:.5px;text-transform:uppercase;margin:0 0 12px;padding-bottom:12px;border-bottom:1px solid var(--line)}
 #sheet input{width:100%;border:1px solid var(--line);background:var(--bg);border-radius:9px;padding:0 10px;min-height:40px;margin-bottom:10px}
+#sheet input.imp-f{width:1px;height:1px;min-height:0;padding:0;margin:0;border:0}
 /* Daftar tombol Hapus Staff */
 .dl{display:grid;gap:6px}
 /* Fokus keyboard dan gerak berkurang */
